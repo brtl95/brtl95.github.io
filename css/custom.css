@@ -1,0 +1,59 @@
+/*
+ * POD Generator — the few styles Tailwind utilities don't cover:
+ * scrollbars, toast animations, and accessible hidden file inputs.
+ */
+
+/* ---- Slim scrollbars that fit both themes ---- */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(100 116 139 / 0.45) transparent;
+}
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+::-webkit-scrollbar-thumb {
+    background: rgb(100 116 139 / 0.45);
+    border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: rgb(100 116 139 / 0.7);
+}
+
+/* ---- Toast + list-item entrance/exit ---- */
+@keyframes toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+.toast-enter {
+    animation: toast-in 0.22s ease-out both;
+}
+.toast-leave {
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+/*
+ * ---- Hidden-but-accessible native file inputs ----
+ * The styled dropzone / picker buttons trigger these programmatically;
+ * keeping the inputs in the accessibility tree preserves form semantics.
+ */
+.visually-hidden-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    opacity: 0;
+}

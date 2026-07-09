@@ -1,0 +1,1725 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Proof of Deposit PDF generator for UCC filing packages — client-side Plaid report analysis.">
+    <title>POD Generator — Proof of Deposit</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>">
+
+    <!-- Apply the saved theme before first paint (dark is the default). -->
+    <script>
+        (function () {
+            try {
+                if (localStorage.getItem('pod-theme') === 'light') {
+                    document.documentElement.classList.remove('dark');
+                }
+            } catch (e) { /* default stays dark */ }
+        })();
+    </script>
+
+    <!-- Typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS (Play CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+                    },
+                },
+            },
+        };
+    </script>
+    <style>
+/*
+ * POD Generator — the few styles Tailwind utilities don't cover:
+ * scrollbars, toast animations, and accessible hidden file inputs.
+ */
+
+/* ---- Slim scrollbars that fit both themes ---- */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(100 116 139 / 0.45) transparent;
+}
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+::-webkit-scrollbar-thumb {
+    background: rgb(100 116 139 / 0.45);
+    border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: rgb(100 116 139 / 0.7);
+}
+
+/* ---- Toast + list-item entrance/exit ---- */
+@keyframes toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+.toast-enter {
+    animation: toast-in 0.22s ease-out both;
+}
+.toast-leave {
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+/*
+ * ---- Hidden-but-accessible native file inputs ----
+ * The styled dropzone / picker buttons trigger these programmatically;
+ * keeping the inputs in the accessibility tree preserves form semantics.
+ */
+.visually-hidden-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    opacity: 0;
+}
+
+</style>
+
+    <!-- Core processing libraries (same pinned versions as the original tool) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+</head>
+
+<body class="min-h-screen bg-slate-100 font-sans text-slate-900 antialiased selection:bg-indigo-500/30 dark:bg-slate-950 dark:text-slate-100">
+
+    <!-- ============================== Header ============================== -->
+    <header class="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur dark:border-slate-800/80 dark:bg-slate-950/85">
+        <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-4">
+            <div class="flex min-w-0 items-center gap-3.5">
+                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-600 text-white shadow-lg shadow-indigo-600/25">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-5 w-5" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v17.25m0 0c-1.472 0-2.882.265-4.185.75M12 20.25c1.472 0 2.882.265 4.185.75M18.75 4.97A48.416 48.416 0 0012 4.5c-2.291 0-4.545.16-6.75.47m13.5 0c1.01.143 2.01.317 3 .52m-3-.52l2.62 10.726c.122.499-.106 1.028-.589 1.202a5.988 5.988 0 01-2.031.352 5.988 5.988 0 01-2.031-.352c-.483-.174-.711-.703-.59-1.202L18.75 4.971zm-16.5.52c.99-.203 1.99-.377 3-.52m0 0l2.62 10.726c.122.499-.106 1.028-.589 1.202a5.989 5.989 0 01-2.031.352 5.989 5.989 0 01-2.031-.352c-.483-.174-.711-.703-.59-1.202L5.25 4.971z"/>
+                    </svg>
+                </span>
+                <div class="min-w-0">
+                    <h1 class="truncate text-lg font-bold leading-none tracking-tight">POD Generator</h1>
+                    <p class="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">Proof of Deposit · UCC filing support · client-side processing</p>
+                </div>
+            </div>
+
+            <button type="button" id="themeToggle"
+                class="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:text-slate-200"
+                title="Toggle light / dark theme" aria-label="Toggle light or dark theme">
+                <svg id="themeIconSun" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-5 w-5" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z"/>
+                </svg>
+                <svg id="themeIconMoon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="hidden h-5 w-5" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <main class="mx-auto w-full max-w-7xl space-y-6 px-6 py-8">
+
+        <!-- ====================== Step 1 · Source Files ====================== -->
+        <section id="step1" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+            <header class="mb-6 flex items-start gap-3.5">
+                <span class="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-indigo-600 text-xs font-bold text-white">1</span>
+                <div>
+                    <h2 class="text-base font-semibold tracking-tight">Source Files</h2>
+                    <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">Upload Plaid report(s), set the client identifier, and optionally attach the agreement package.</p>
+                </div>
+            </header>
+
+            <div class="grid gap-8 lg:grid-cols-2">
+                <!-- Left: Excel dropzone -->
+                <div>
+                    <label class="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400" for="excelFile">Plaid Excel Report(s)</label>
+                    <div id="dropzone" role="button" tabindex="0" aria-label="Upload Plaid Excel reports — click to browse or drag and drop"
+                        class="flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed border-slate-300 px-6 py-10 text-center transition-colors hover:border-indigo-400 hover:bg-indigo-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700 dark:hover:border-indigo-500 dark:hover:bg-indigo-500/5">
+                        <span class="grid h-11 w-11 place-items-center rounded-full bg-indigo-600/10 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-5 w-5" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+                            </svg>
+                        </span>
+                        <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">Drag &amp; drop Plaid reports here</p>
+                        <p class="text-xs text-slate-400 dark:text-slate-500">or click to browse · .xlsx / .xls · multiple files supported</p>
+                    </div>
+                    <input type="file" id="excelFile" class="visually-hidden-input" accept=".xlsx,.xls" multiple>
+                    <ul id="fileList" class="mt-3 hidden space-y-2"></ul>
+                    <p class="mt-2 text-xs text-slate-400 dark:text-slate-500">Selecting new files resets the workspace (the agreement is kept).</p>
+                </div>
+
+                <!-- Right: identifiers + agreement + process -->
+                <div class="flex flex-col gap-5">
+                    <div>
+                        <label class="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400" for="clientName">User ID <span class="font-normal normal-case tracking-normal text-slate-400 dark:text-slate-500">— used for PDF naming</span></label>
+                        <input type="text" id="clientName" placeholder="e.g., JohnDoe" autocomplete="off"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-100 dark:placeholder:text-slate-500">
+                    </div>
+
+                    <div>
+                        <span class="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Agreement Package (PDF)</span>
+                        <p class="mb-2 text-xs text-slate-400 dark:text-slate-500">Concatenated UCC1 ACK + redacted agreement + UCC3 (if applicable). Merged in front of every generated POD.</p>
+                        <input type="file" id="agreementFile" class="visually-hidden-input" accept=".pdf" tabindex="-1">
+                        <button type="button" id="agreementPickBtn"
+                            class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:border-slate-600 dark:hover:bg-slate-800">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-4 w-4" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94A3 3 0 1119.5 7.372L8.552 18.32m.009-.01l-.01.01m5.699-9.941l-7.81 7.81a1.5 1.5 0 002.112 2.13"/>
+                            </svg>
+                            Choose agreement PDF
+                        </button>
+                        <br>
+                        <span id="agreementBadge" class="mt-2 inline-flex max-w-full items-center gap-1.5 truncate rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400">No agreement selected — PODs download unmerged</span>
+                    </div>
+
+                    <div class="mt-auto">
+                        <button type="button" id="processBtn"
+                            class="inline-flex w-full items-center justify-center gap-2.5 rounded-lg bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition-all hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:ring-offset-slate-950 sm:w-auto">
+                            <svg id="processBtnSpinner" class="hidden h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                            </svg>
+                            <span id="processBtnLabel">Process Excel File(s)</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="step1Messages" aria-live="polite"></div>
+        </section>
+
+        <!-- ====================== Step 2 · Accounts ====================== -->
+        <section id="step2" class="hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+            <header class="mb-6 flex items-start gap-3.5">
+                <span class="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-indigo-600 text-xs font-bold text-white">2</span>
+                <div>
+                    <h2 class="text-base font-semibold tracking-tight">Account Summary</h2>
+                    <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">Verify institution, account, and holder details for each uploaded report before reviewing deposits.</p>
+                </div>
+            </header>
+            <div id="accountCardsGrid" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"></div>
+        </section>
+
+        <!-- ====================== Step 3 · Deposits ====================== -->
+        <section id="step3" class="hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+            <header class="mb-5 flex flex-wrap items-start justify-between gap-4">
+                <div class="flex items-start gap-3.5">
+                    <span class="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-indigo-600 text-xs font-bold text-white">3</span>
+                    <div>
+                        <h2 class="text-base font-semibold tracking-tight">Detected Deposits</h2>
+                        <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">Sorted high → low. Deposits captured in a POD are hidden from the active list automatically.</p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                    <div id="depositCounts" class="flex flex-wrap items-center gap-1.5"></div>
+                    <div class="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700/80 dark:bg-slate-800/60" role="group" aria-label="Deposit table view">
+                        <button type="button" id="viewFilteredBtn" aria-pressed="true">Filtered</button>
+                        <button type="button" id="viewOriginalBtn" aria-pressed="false">Original</button>
+                    </div>
+                </div>
+            </header>
+            <div id="depositsTableContainer"></div>
+        </section>
+
+        <!-- ====================== Step 4 · Generate ====================== -->
+        <section id="step4" class="hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+            <header class="mb-6 flex items-start gap-3.5">
+                <span class="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-indigo-600 text-xs font-bold text-white">4</span>
+                <div>
+                    <h2 class="text-base font-semibold tracking-tight">Generate POD PDFs</h2>
+                    <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">Each keyword produces a single PDF — one page per source file, largest deposits first, strictly one page each. With an agreement loaded, a merged package downloads alongside it.</p>
+                </div>
+            </header>
+
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-950/50">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <div class="flex-1">
+                        <label class="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400" for="keywordInput">Keyword <span class="font-normal normal-case tracking-normal text-slate-400 dark:text-slate-500">— matched against transaction descriptions</span></label>
+                        <input type="text" id="keywordInput" placeholder="e.g., PAYROLL, SQUARE, TRANSFER…" autocomplete="off"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-100 dark:placeholder:text-slate-500">
+                    </div>
+                    <button type="button" id="generateBtn"
+                        class="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition-all hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:ring-offset-slate-950">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-4 w-4" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m6.75 12l-3 3m0 0l-3-3m3 3v-6m-1.5-9H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/>
+                        </svg>
+                        Generate PDF
+                    </button>
+                </div>
+                <p class="mt-3 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
+                    After generation, matching deposits are hidden from the active list so processed transactions are never reviewed twice. Restore them anytime with the keyword chips below.
+                </p>
+            </div>
+
+            <div id="processedChipsWrap" class="mt-5 hidden">
+                <p class="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Processed keywords <span class="font-normal normal-case tracking-normal text-slate-400 dark:text-slate-500">— click × to restore</span></p>
+                <div id="processedChips" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <div id="step4Messages" aria-live="polite"></div>
+            <div id="generatedPdfsList" class="mt-5 space-y-3"></div>
+        </section>
+
+        <noscript>
+            <div class="rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm font-medium text-rose-800">
+                This tool requires JavaScript — all spreadsheet analysis and PDF generation run locally in your browser.
+            </div>
+        </noscript>
+    </main>
+
+    <footer class="mx-auto max-w-7xl px-6 pb-8">
+        <p class="border-t border-slate-200 pt-5 text-center text-xs leading-relaxed text-slate-400 dark:border-slate-800/80 dark:text-slate-600">
+            Runs entirely in your browser — spreadsheet data never leaves this machine. Internet is required only for the CDN libraries.<br>
+            POD Generator v2.0 · SheetJS · jsPDF + AutoTable · pdf-lib
+        </p>
+    </footer>
+
+    <!-- Application modules (load order matters) -->
+    <script>
+/**
+ * POD Generator — application configuration.
+ *
+ * Single place for every tunable constant: Plaid workbook structure, required
+ * columns, PDF layout metrics, and UI timings. Nothing in here touches the
+ * DOM or application state.
+ */
+(function (POD) {
+    'use strict';
+
+    POD.config = Object.freeze({
+        // ---------------------------------------------------------------
+        // Plaid workbook structure
+        // ---------------------------------------------------------------
+        /** Sheet holding institution / account-holder metadata. */
+        ASSET_SUMMARY_SHEET: 'Asset Summary',
+        /** Strings that must all appear in the Asset Summary header row. */
+        ASSET_HEADER_CRITERIA: ['Account Mask', 'Account Name'],
+        /** Strings that must all appear in a transaction sheet header row. */
+        TRANSACTION_HEADER_CRITERIA: ['Date', 'Amount'],
+        /** Transaction sheets are named like "(1) 7358 tran" — capture the mask. */
+        TRAN_SHEET_PATTERN: /^\((\d+)\)\s+(.+?)\s+tran$/i,
+
+        /**
+         * Columns required from the Asset Summary sheet. Also defines the
+         * column order of the Asset Summary table in the generated PDF and
+         * the fields surfaced on the on-screen account cards.
+         */
+        REQUIRED_ASSET_COLS: ['Institution Name', 'Account Mask', 'Account Name', 'Names', 'Addresses', 'Emails'],
+
+        /** Columns printed in the POD transaction table (when present). */
+        REQUIRED_POD_COLS: ['Date', 'Amount', 'ISO currency code', 'Name', 'Original description', 'Transaction id'],
+
+        /**
+         * The column keyword search matches against and the one shown in the
+         * on-screen table. Plaid's "Name" column is a cleaned/abbreviated
+         * duplicate of this, so it is intentionally NOT displayed in the UI
+         * (it remains in the PDF output).
+         */
+        DESCRIPTION_COL: 'Original description',
+
+        // ---------------------------------------------------------------
+        // PDF layout — US Letter landscape, all measurements in inches
+        // ---------------------------------------------------------------
+        PDF: Object.freeze({
+            ORIENTATION: 'landscape',
+            UNIT: 'in',
+            FORMAT: 'letter',
+            PAGE_HEIGHT_IN: 8.5,
+            TOP_MARGIN_IN: 0.5,
+            BOTTOM_MARGIN_IN: 0.5,
+            SIDE_MARGIN_IN: 0.5,
+            /** Gap between a section title and its table. */
+            TITLE_GAP_IN: 0.2,
+            /** Gap between the asset table and the transactions title. */
+            SECTION_GAP_IN: 0.3,
+            TITLE_FONT_SIZE: 14,
+            BODY_FONT_SIZE: 6,
+            HEAD_FONT_SIZE: 7,
+            CELL_PADDING_IN: 0.03,
+            /** Header fill — matches the original tool's PDF output. */
+            HEAD_FILL_RGB: [102, 126, 234],
+        }),
+
+        // ---------------------------------------------------------------
+        // Files & naming
+        // ---------------------------------------------------------------
+        EXCEL_EXTENSIONS: ['.xlsx', '.xls'],
+        MAX_KEYWORD_FILENAME_LEN: 30,
+        MAX_CLIENT_FILENAME_LEN: 50,
+
+        // ---------------------------------------------------------------
+        // UI
+        // ---------------------------------------------------------------
+        MESSAGE_TIMEOUT_MS: 5000,
+        THEME_STORAGE_KEY: 'pod-theme',
+    });
+})(window.POD = window.POD || {});
+
+</script>
+    <script>
+/**
+ * POD Generator — shared utilities.
+ *
+ * Pure helpers only: no application state. `downloadBytes` is the single
+ * function here that touches the DOM (to trigger downloads).
+ */
+(function (POD) {
+    'use strict';
+
+    const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+    /**
+     * Escape a value for safe interpolation into HTML markup.
+     * Applied to every spreadsheet-derived value and user-typed keyword before
+     * rendering — spreadsheet cells are untrusted input.
+     */
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch]);
+    }
+
+    /** Case-insensitive, trimmed lookup of the actual header spelling. */
+    function findColumn(headers, wanted) {
+        const target = String(wanted).toLowerCase().trim();
+        return headers.find((h) => String(h).toLowerCase().trim() === target);
+    }
+
+    /**
+     * Format any Excel/Plaid date representation as MM/DD/YYYY.
+     *
+     * Handles: Excel serial numbers (via SheetJS), JS Date objects, ISO
+     * strings, and US-style date strings. ISO strings ("2026-02-19") are
+     * parsed as LOCAL dates — `new Date("2026-02-19")` is UTC midnight and
+     * displays as the *previous day* in US timezones (bug in the original).
+     * Unparseable values fall back to their raw string form.
+     */
+    function formatDateUS(value) {
+        if (!value && value !== 0) return '';
+        let date;
+        if (typeof value === 'number') {
+            const parsed = XLSX.SSF.parse_date_code(value);
+            if (!parsed) return String(value);
+            date = new Date(parsed.y, parsed.m - 1, parsed.d);
+        } else if (value instanceof Date) {
+            date = value;
+        } else {
+            const str = String(value).trim();
+            const iso = str.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s]|$)/);
+            date = iso
+                ? new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])) // local time, not UTC
+                : new Date(str);
+        }
+        if (isNaN(date.getTime())) return String(value);
+        const mm = String(date.getMonth() + 1).padStart(2, '0');
+        const dd = String(date.getDate()).padStart(2, '0');
+        return `${mm}/${dd}/${date.getFullYear()}`;
+    }
+
+    /** Format a numeric amount as currency for on-screen display. */
+    function formatCurrency(amount, isoCode) {
+        try {
+            return new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency: (String(isoCode || 'USD').trim() || 'USD').toUpperCase(),
+            }).format(amount);
+        } catch {
+            return `$${Number(amount).toFixed(2)}`;
+        }
+    }
+
+    /** Strip filename-illegal characters, collapse whitespace, cap length. */
+    function sanitizeForFilename(value, maxLength) {
+        return String(value)
+            .replace(/[\\/*?:"<>|]/g, '')
+            .replace(/\s+/g, '_')
+            .substring(0, maxLength);
+    }
+
+    /** Trigger a browser download for raw PDF bytes. */
+    function downloadBytes(bytes, filename) {
+        const blob = new Blob([bytes], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        // Delay revocation so the download has time to begin.
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }
+
+    /** Human-readable file size for the selected-files list. */
+    function formatFileSize(bytes) {
+        if (!Number.isFinite(bytes)) return '';
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    POD.utils = Object.freeze({
+        escapeHtml,
+        findColumn,
+        formatDateUS,
+        formatCurrency,
+        sanitizeForFilename,
+        downloadBytes,
+        formatFileSize,
+    });
+})(window.POD = window.POD || {});
+
+</script>
+    <script>
+/**
+ * POD Generator — application state.
+ *
+ * Single source of truth for parsed data, the hide/processed mechanic, and
+ * the table view mode. UI modules read from `POD.state.data`; mutation goes
+ * through the functions exposed here.
+ */
+(function (POD) {
+    'use strict';
+
+    const data = {
+        /** Per-file parse results: [{ fileName, asset: { headers, data } }]. */
+        files: [],
+        /**
+         * Every positive transaction across all files, sorted high → low.
+         * Rows carry parser-added metadata (`_uid`, `_desc`, `_hidden`, …).
+         */
+        deposits: [],
+        /** Client identifier used for PDF naming. */
+        clientName: '',
+        /**
+         * Uploaded agreement PDF. Deliberately survives dataset resets so one
+         * agreement can be reused across batches (original tool behavior).
+         */
+        agreement: { bytes: null, name: '' },
+        /** Sequence number appended to generated PDF filenames. */
+        pdfCounter: 1,
+        /** Keywords already turned into PODs: [{ keyword, count }]. */
+        processedKeywords: [],
+        /** 'filtered' = active working list · 'original' = read-only audit view. */
+        viewMode: 'filtered',
+    };
+
+    /** Clear parsed data and processing history (before a re-parse). */
+    function resetData() {
+        data.files = [];
+        data.deposits = [];
+        data.processedKeywords = [];
+        data.viewMode = 'filtered';
+    }
+
+    /** Full reset for a new batch of files. Keeps the agreement (by design). */
+    function resetAll() {
+        resetData();
+        data.clientName = '';
+        data.pdfCounter = 1;
+    }
+
+    /** Deposits still in the active working list. */
+    const activeDeposits = () => data.deposits.filter((d) => !d._hidden);
+
+    /** Deposits hidden by previous POD generations. */
+    const hiddenDeposits = () => data.deposits.filter((d) => d._hidden);
+
+    /** Active deposits whose description contains the keyword (case-insensitive). */
+    function matchActive(keyword) {
+        const needle = String(keyword).toLowerCase();
+        return activeDeposits().filter((d) => d._descLower.includes(needle));
+    }
+
+    /** Hidden deposits that would have matched — powers "already processed" hints. */
+    function matchHidden(keyword) {
+        const needle = String(keyword).toLowerCase();
+        return hiddenDeposits().filter((d) => d._descLower.includes(needle));
+    }
+
+    /**
+     * Mark deposits as processed under a keyword (called only after a POD was
+     * successfully generated). Chip counts merge when a keyword repeats.
+     */
+    function hideDeposits(deposits, keyword) {
+        deposits.forEach((d) => {
+            d._hidden = true;
+            d._hiddenBy = keyword;
+        });
+        const existing = data.processedKeywords.find(
+            (p) => p.keyword.toLowerCase() === keyword.toLowerCase()
+        );
+        if (existing) existing.count += deposits.length;
+        else data.processedKeywords.push({ keyword, count: deposits.length });
+    }
+
+    /**
+     * Undo a processed keyword: un-hide everything it hid and remove its chip.
+     * Returns the number of deposits restored.
+     */
+    function restoreKeyword(keyword) {
+        const needle = String(keyword).toLowerCase();
+        let restored = 0;
+        data.deposits.forEach((d) => {
+            if (d._hidden && d._hiddenBy && d._hiddenBy.toLowerCase() === needle) {
+                d._hidden = false;
+                d._hiddenBy = null;
+                restored++;
+            }
+        });
+        data.processedKeywords = data.processedKeywords.filter(
+            (p) => p.keyword.toLowerCase() !== needle
+        );
+        return restored;
+    }
+
+    POD.state = Object.freeze({
+        data,
+        resetData,
+        resetAll,
+        activeDeposits,
+        hiddenDeposits,
+        matchActive,
+        matchHidden,
+        hideDeposits,
+        restoreKeyword,
+    });
+})(window.POD = window.POD || {});
+
+</script>
+    <script>
+/**
+ * POD Generator — Plaid workbook parsing.
+ *
+ * Reads Plaid asset-report .xlsx files:
+ *   1. Validates the "Asset Summary" sheet and its required columns.
+ *   2. Collects the account masks it lists.
+ *   3. Discovers per-account transaction sheets ("(1) 7358 tran", …).
+ *   4. Extracts positive-amount rows (deposits) with display metadata.
+ *
+ * Pure module: no DOM access, no state mutation — `processFiles` returns a
+ * result object and throws descriptive, file-specific errors.
+ */
+(function (POD) {
+    'use strict';
+
+    const { config, utils } = POD;
+
+    /**
+     * Locate a sheet's header row by scanning the first ~100 rows for one that
+     * contains every criteria string (case-insensitive). Plaid places headers
+     * below a metadata preamble (row 8 for Asset Summary, row 17 for
+     * transaction sheets in real reports), so a fixed index is not reliable.
+     * @returns {number|null} zero-based row index, or null when not found.
+     */
+    function findHeaderRow(sheet, criteria) {
+        const range = XLSX.utils.decode_range(sheet['!ref']);
+        const criteriaLower = criteria.map((c) => c.toLowerCase().trim());
+
+        for (let row = range.s.r; row <= Math.min(range.s.r + 100, range.e.r); row++) {
+            let rowStr = '';
+            for (let col = range.s.c; col <= range.e.c; col++) {
+                const cell = sheet[XLSX.utils.encode_cell({ r: row, c: col })];
+                if (cell && cell.v) rowStr += String(cell.v).toLowerCase() + ' ';
+            }
+            if (criteriaLower.every((crit) => rowStr.includes(crit))) return row;
+        }
+        return null;
+    }
+
+    /**
+     * Read a sheet into `{ headers, data }` using the given header row.
+     * Blank header cells become "ColumnN"; rows with no values are skipped.
+     */
+    function readSheetWithHeader(sheet, headerRow) {
+        if (headerRow === null) return null;
+        const range = XLSX.utils.decode_range(sheet['!ref']);
+
+        const headers = [];
+        for (let col = range.s.c; col <= range.e.c; col++) {
+            const cell = sheet[XLSX.utils.encode_cell({ r: headerRow, c: col })];
+            headers.push(cell && cell.v ? String(cell.v).trim() : `Column${col}`);
+        }
+
+        const data = [];
+        for (let row = headerRow + 1; row <= range.e.r; row++) {
+            const rowData = {};
+            let hasData = false;
+            for (let col = range.s.c; col <= range.e.c; col++) {
+                const cell = sheet[XLSX.utils.encode_cell({ r: row, c: col })];
+                const header = headers[col - range.s.c];
+                if (cell && cell.v !== undefined && cell.v !== null && cell.v !== '') {
+                    hasData = true;
+                    rowData[header] = cell.v;
+                } else {
+                    rowData[header] = '';
+                }
+            }
+            if (hasData) data.push(rowData);
+        }
+        return { headers, data };
+    }
+
+    /**
+     * Parse and validate the Asset Summary sheet of one workbook.
+     * @returns {{ headers: string[], data: object[] }} headers are the actual
+     *          sheet spellings of REQUIRED_ASSET_COLS, in canonical order.
+     */
+    function parseAssetSummary(workbook, fileName) {
+        if (!workbook.SheetNames.includes(config.ASSET_SUMMARY_SHEET)) {
+            throw new Error(`Sheet "${config.ASSET_SUMMARY_SHEET}" not found in file: ${fileName}`);
+        }
+        const sheet = workbook.Sheets[config.ASSET_SUMMARY_SHEET];
+
+        const headerRow = findHeaderRow(sheet, config.ASSET_HEADER_CRITERIA);
+        if (headerRow === null) {
+            throw new Error(`Header row not found in "${config.ASSET_SUMMARY_SHEET}" sheet of file: ${fileName}`);
+        }
+
+        const result = readSheetWithHeader(sheet, headerRow);
+        const missing = config.REQUIRED_ASSET_COLS.filter((req) => !utils.findColumn(result.headers, req));
+        if (missing.length > 0) {
+            throw new Error(`Missing required columns in Asset Summary of ${fileName}: ${missing.join(', ')}`);
+        }
+
+        return {
+            headers: config.REQUIRED_ASSET_COLS.map((req) => utils.findColumn(result.headers, req)),
+            data: result.data,
+        };
+    }
+
+    /**
+     * Extract deposits (positive amounts) from every transaction sheet whose
+     * account mask appears in the file's Asset Summary. Each deposit keeps its
+     * raw row values plus display metadata, pre-resolved once here so the UI
+     * never repeats per-row header lookups:
+     *   _uid            stable id for the hide mechanic
+     *   _headers        the sheet's header list (for PDF column resolution)
+     *   _Amount_Numeric parsed amount used for sorting
+     *   _desc/_descLower  description text + lowercase copy for matching
+     *   _dateRaw/_currency  values for table display
+     *   _hidden/_hiddenBy   hide-mechanic state
+     */
+    function extractDeposits(workbook, asset, fileIndex, fileName, uidCounter) {
+        const maskCol = utils.findColumn(asset.headers, 'Account Mask');
+        const accountMasks = [...new Set(
+            asset.data.map((row) => String(row[maskCol] || '').trim()).filter(Boolean)
+        )];
+
+        const deposits = [];
+        workbook.SheetNames.forEach((sheetName) => {
+            const match = sheetName.match(config.TRAN_SHEET_PATTERN);
+            if (!match || !accountMasks.includes(match[2])) return;
+
+            const sheet = workbook.Sheets[sheetName];
+            const headerRow = findHeaderRow(sheet, config.TRANSACTION_HEADER_CRITERIA);
+            if (headerRow === null) return;
+
+            const result = readSheetWithHeader(sheet, headerRow);
+            const amountCol = utils.findColumn(result.headers, 'Amount');
+            if (!amountCol) return;
+
+            const dateCol = utils.findColumn(result.headers, 'Date');
+            const descCol = utils.findColumn(result.headers, config.DESCRIPTION_COL);
+            const currencyCol = utils.findColumn(result.headers, 'ISO currency code');
+
+            result.data.forEach((row) => {
+                const amount = parseFloat(row[amountCol]);
+                if (isNaN(amount) || amount <= 0) return;
+
+                const desc = descCol ? String(row[descCol] ?? '') : '';
+                deposits.push({
+                    ...row,
+                    _uid: `d${uidCounter.next++}`,
+                    _headers: result.headers,
+                    _Amount_Numeric: amount,
+                    _Original_Sheet: sheetName,
+                    _fileIndex: fileIndex,
+                    _fileName: fileName,
+                    _desc: desc,
+                    _descLower: desc.toLowerCase(),
+                    _dateRaw: dateCol ? row[dateCol] : '',
+                    _currency: currencyCol ? String(row[currencyCol] || '').trim() : '',
+                    _hidden: false,
+                    _hiddenBy: null,
+                });
+            });
+        });
+        return deposits;
+    }
+
+    /**
+     * Parse a list of File-like objects ({ name, arrayBuffer() }).
+     * @returns {Promise<{ files: Array, deposits: Array }>} deposits sorted
+     *          by amount, high → low.
+     */
+    async function processFiles(fileList) {
+        const files = [];
+        const deposits = [];
+        const uidCounter = { next: 1 };
+
+        for (let i = 0; i < fileList.length; i++) {
+            const file = fileList[i];
+            const buffer = await file.arrayBuffer();
+            const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
+
+            const asset = parseAssetSummary(workbook, file.name);
+            files.push({ fileName: file.name, asset });
+            deposits.push(...extractDeposits(workbook, asset, i, file.name, uidCounter));
+            // `workbook` and `buffer` go out of scope here — nothing below
+            // retains them, so each file's ArrayBuffer is GC-eligible after
+            // its iteration (keeps memory flat across large batches).
+        }
+
+        deposits.sort((a, b) => b._Amount_Numeric - a._Amount_Numeric);
+        return { files, deposits };
+    }
+
+    POD.parser = Object.freeze({ findHeaderRow, readSheetWithHeader, processFiles });
+})(window.POD = window.POD || {});
+
+</script>
+    <script>
+/**
+ * POD Generator — PDF construction.
+ *
+ * Layout per source file (one landscape-letter page each):
+ *
+ *   Asset Summary            ← 14pt title
+ *   [asset summary table]
+ *   Proof of Deposit Transactions
+ *   [transaction table, largest deposits first]
+ *
+ * THE ONE-PAGE GUARANTEE
+ * ----------------------
+ * The original tool estimated row heights with fixed constants
+ * (0.155in/row). Long Plaid descriptions (100+ chars) *wrap* inside
+ * jsPDF-AutoTable cells, so real rows could be taller than the estimate and
+ * spill onto a second page — silently breaking the "one page per source
+ * file" requirement for UCC packages.
+ *
+ * This version measures instead of estimating: candidate row counts are
+ * rendered into throwaway documents and the largest count that PROVABLY fits
+ * on one page wins (binary search, each probe is an exact render). The final
+ * render uses the identical code path, so what was measured is what ships.
+ * Full description text is preserved — rows wrap, they are never truncated.
+ *
+ * MERGE FIX vs ORIGINAL
+ * ---------------------
+ * The original merged only POD page 1 into the agreement package; multi-file
+ * PODs (one page per source file) silently lost pages 2+. This version copies
+ * every POD page.
+ */
+(function (POD) {
+    'use strict';
+
+    const { config, utils } = POD;
+    const P = config.PDF;
+
+    /** Lowest y (inches) content may reach and still be on-page. */
+    const USABLE_BOTTOM = P.PAGE_HEIGHT_IN - P.BOTTOM_MARGIN_IN;
+
+    function newDoc() {
+        const { jsPDF } = window.jspdf;
+        return new jsPDF({ orientation: P.ORIENTATION, unit: P.UNIT, format: P.FORMAT });
+    }
+
+    /** Shared AutoTable style block — identical to the original tool's output. */
+    function tableStyles() {
+        return {
+            styles: { fontSize: P.BODY_FONT_SIZE, cellPadding: P.CELL_PADDING_IN },
+            headStyles: {
+                fillColor: P.HEAD_FILL_RGB,
+                fontSize: P.HEAD_FONT_SIZE,
+                fontStyle: 'bold',
+                halign: 'center',
+            },
+            margin: { left: P.SIDE_MARGIN_IN, right: P.SIDE_MARGIN_IN },
+        };
+    }
+
+    /**
+     * Draw one file's full section (titles + both tables) onto the CURRENT
+     * page of `doc`, and return the y position after the last table.
+     * The measurement probes and the final render both go through this one
+     * function, which is what makes the measured fit exact.
+     */
+    function renderFileSection(doc, assetHead, assetBody, tranHead, tranRows) {
+        let y = P.TOP_MARGIN_IN;
+
+        doc.setFontSize(P.TITLE_FONT_SIZE).setFont(undefined, 'normal');
+        doc.text('Asset Summary', P.SIDE_MARGIN_IN, y);
+        y += P.TITLE_GAP_IN;
+        doc.autoTable({ startY: y, head: [assetHead], body: assetBody, ...tableStyles() });
+
+        y = doc.lastAutoTable.finalY + P.SECTION_GAP_IN;
+        doc.setFontSize(P.TITLE_FONT_SIZE).setFont(undefined, 'normal');
+        doc.text('Proof of Deposit Transactions', P.SIDE_MARGIN_IN, y);
+        y += P.TITLE_GAP_IN;
+        doc.autoTable({ startY: y, head: [tranHead], body: tranRows, ...tableStyles() });
+
+        return doc.lastAutoTable.finalY;
+    }
+
+    /** True when the first `n` rows provably fit on a single page. */
+    function fitsOnOnePage(assetHead, assetBody, tranHead, allRows, n) {
+        const probe = newDoc();
+        const finalY = renderFileSection(probe, assetHead, assetBody, tranHead, allRows.slice(0, n));
+        return probe.getNumberOfPages() === 1 && finalY <= USABLE_BOTTOM;
+    }
+
+    /**
+     * Largest row count that fits on one page.
+     * @returns {{ rows: number, forced: boolean }} `forced` is true in the
+     * degenerate case where even a single row overflows (giant asset table) —
+     * one row is still emitted, matching the original tool's minimum.
+     */
+    function maxRowsThatFit(assetHead, assetBody, tranHead, allRows) {
+        const total = allRows.length;
+        if (total === 0) return { rows: 0, forced: false };
+        if (fitsOnOnePage(assetHead, assetBody, tranHead, allRows, total)) {
+            return { rows: total, forced: false };
+        }
+        if (!fitsOnOnePage(assetHead, assetBody, tranHead, allRows, 1)) {
+            return { rows: 1, forced: true };
+        }
+
+        // Binary search the largest n in [1, total-1] that fits. The loop
+        // exits with `best` having been directly verified by a probe render.
+        let lo = 1, hi = total - 1, best = 1;
+        while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            if (fitsOnOnePage(assetHead, assetBody, tranHead, allRows, mid)) {
+                best = mid;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return { rows: best, forced: false };
+    }
+
+    /**
+     * Build the POD document for keyword matches grouped by source file.
+     *
+     * @param {Object} groups   { fileIndex: deposits[] } — each group already
+     *                          sorted high → low (largest deposits survive
+     *                          the one-page trim).
+     * @param {Array}  files    POD.state.data.files (asset data per index).
+     * @returns {{ doc, stats: { totalIncluded, totalTrimmed, pages, forcedFiles } }}
+     */
+    function buildPodDocument(groups, files) {
+        const doc = newDoc();
+        let isFirstFile = true;
+        const stats = { totalIncluded: 0, totalTrimmed: 0, pages: 0, forcedFiles: 0 };
+
+        for (const fileIndex of Object.keys(groups)) {
+            if (!isFirstFile) doc.addPage();
+            isFirstFile = false;
+
+            const asset = files[fileIndex].asset;
+            const transactions = groups[fileIndex];
+
+            const assetHead = asset.headers;
+            const assetBody = asset.data.map((row) => assetHead.map((col) => String(row[col] ?? '')));
+
+            // Resolve which POD columns exist in this file's transaction sheet
+            // (header spellings can vary between report versions).
+            const sheetHeaders = transactions[0]._headers;
+            const colMap = {};
+            config.REQUIRED_POD_COLS.forEach((req) => {
+                const actual = utils.findColumn(sheetHeaders, req);
+                if (actual) colMap[req] = actual;
+            });
+            const tranHead = config.REQUIRED_POD_COLS.filter((c) => colMap[c]);
+            const allRows = transactions.map((row) =>
+                tranHead.map((col) => {
+                    let value = row[colMap[col]] ?? '';
+                    if (col.toLowerCase() === 'date') value = utils.formatDateUS(value);
+                    return String(value);
+                })
+            );
+
+            const fit = maxRowsThatFit(assetHead, assetBody, tranHead, allRows);
+            renderFileSection(doc, assetHead, assetBody, tranHead, allRows.slice(0, fit.rows));
+
+            stats.totalIncluded += fit.rows;
+            stats.totalTrimmed += allRows.length - fit.rows;
+            if (fit.forced) stats.forcedFiles++;
+        }
+
+        stats.pages = doc.getNumberOfPages();
+        return { doc, stats };
+    }
+
+    /**
+     * Merge the agreement (all pages) followed by the POD (ALL pages — see
+     * merge fix note above) into a fresh document.
+     * @returns {Promise<Uint8Array>}
+     */
+    async function mergeAgreementWithPOD(agreementBuffer, podBytes) {
+        const { PDFDocument } = PDFLib;
+
+        const agreementDoc = await PDFDocument.load(agreementBuffer);
+        const podDoc = await PDFDocument.load(podBytes);
+        const merged = await PDFDocument.create();
+
+        const agreementPages = await merged.copyPages(agreementDoc, agreementDoc.getPageIndices());
+        agreementPages.forEach((page) => merged.addPage(page));
+
+        const podPages = await merged.copyPages(podDoc, podDoc.getPageIndices());
+        podPages.forEach((page) => merged.addPage(page));
+
+        return merged.save();
+    }
+
+    POD.pdf = Object.freeze({ buildPodDocument, mergeAgreementWithPOD });
+})(window.POD = window.POD || {});
+
+</script>
+    <script>
+/**
+ * POD Generator — UI rendering.
+ *
+ * Everything that draws into the DOM lives here: toast messages, account
+ * summary cards, the deposits table (filtered/original views), processed
+ * keyword chips, the generated-PDF list, and theme handling.
+ *
+ * All spreadsheet-derived values and user-typed keywords pass through
+ * `utils.escapeHtml` before touching `innerHTML` — workbook cells are
+ * untrusted input.
+ */
+(function (POD) {
+    'use strict';
+
+    const { config, state, utils } = POD;
+    const esc = utils.escapeHtml;
+    const $ = (id) => document.getElementById(id);
+
+    // -----------------------------------------------------------------
+    // Reusable class bundles + SVG icons
+    // -----------------------------------------------------------------
+    const TH_BASE =
+        'sticky top-0 z-10 whitespace-nowrap border-b border-slate-200 bg-slate-50 px-4 py-3 text-left ' +
+        'text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 ' +
+        'dark:bg-slate-900 dark:text-slate-400';
+    const TD_BASE = 'border-b border-slate-100 px-4 py-2.5 align-top dark:border-slate-800/60';
+
+    const SEG_BASE =
+        'rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors focus:outline-none ' +
+        'focus-visible:ring-2 focus-visible:ring-indigo-500';
+    const SEG_ACTIVE = 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white';
+    const SEG_INACTIVE = 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200';
+
+    const icon = (path, cls) =>
+        `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" ` +
+        `stroke="currentColor" class="${cls}" aria-hidden="true"><path stroke-linecap="round" ` +
+        `stroke-linejoin="round" d="${path}"/></svg>`;
+
+    const ICONS = {
+        bank: 'M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0012 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75z',
+        doc: 'M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z',
+        check: 'M4.5 12.75l6 6 9-13.5',
+    };
+
+    const TOAST = {
+        success: { wrap: 'border-emerald-300/70 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200', icon: '✔' },
+        error: { wrap: 'border-rose-300/70 bg-rose-50 text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200', icon: '✕' },
+        warning: { wrap: 'border-amber-300/70 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200', icon: '⚠' },
+        info: { wrap: 'border-sky-300/70 bg-sky-50 text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200', icon: 'ℹ' },
+    };
+
+    // -----------------------------------------------------------------
+    // Toast messages
+    // -----------------------------------------------------------------
+    /** Show an auto-dismissing status message inside a section's message area. */
+    function showMessage(containerId, message, type = 'info') {
+        const container = $(containerId);
+        if (!container) return;
+        const style = TOAST[type] || TOAST.info;
+
+        const div = document.createElement('div');
+        div.className = `toast-enter mt-3 flex items-start gap-2.5 rounded-lg border px-4 py-3 text-sm font-medium ${style.wrap}`;
+        div.setAttribute('role', type === 'error' ? 'alert' : 'status');
+        const iconSpan = document.createElement('span');
+        iconSpan.className = 'mt-0.5 text-xs leading-5';
+        iconSpan.setAttribute('aria-hidden', 'true');
+        iconSpan.textContent = style.icon;
+        const textSpan = document.createElement('span');
+        textSpan.textContent = message; // textContent — no markup injection
+        div.append(iconSpan, textSpan);
+
+        container.appendChild(div);
+        setTimeout(() => {
+            div.classList.add('toast-leave');
+            setTimeout(() => div.remove(), 260);
+        }, config.MESSAGE_TIMEOUT_MS);
+    }
+
+    // -----------------------------------------------------------------
+    // Step 1 — file selection widgets
+    // -----------------------------------------------------------------
+    function renderSelectedFiles(fileList) {
+        const box = $('fileList');
+        const files = Array.from(fileList || []);
+        box.classList.toggle('hidden', files.length === 0);
+        box.innerHTML = files
+            .map(
+                (f) => `
+            <li class="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700/80 dark:bg-slate-800/60">
+                ${icon(ICONS.doc, 'h-4 w-4 shrink-0 text-indigo-500 dark:text-indigo-400')}
+                <span class="min-w-0 flex-1 truncate font-medium text-slate-700 dark:text-slate-200" title="${esc(f.name)}">${esc(f.name)}</span>
+                <span class="shrink-0 font-mono text-[11px] text-slate-400 dark:text-slate-500">${utils.formatFileSize(f.size)}</span>
+            </li>`
+            )
+            .join('');
+    }
+
+    function setDropzoneActive(active) {
+        const dz = $('dropzone');
+        dz.classList.toggle('border-indigo-500', active);
+        dz.classList.toggle('bg-indigo-50/70', active);
+        dz.classList.toggle('dark:bg-indigo-500/10', active);
+    }
+
+    /** @param {'empty'|'loaded'|'error'} status */
+    function updateAgreementBadge(status, name) {
+        const badge = $('agreementBadge');
+        const styles = {
+            empty: 'border-slate-200 bg-slate-100 text-slate-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400',
+            loaded: 'border-emerald-300/70 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300',
+            error: 'border-amber-300/70 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300',
+        };
+        badge.className = `mt-2 inline-flex max-w-full items-center gap-1.5 truncate rounded-full border px-3 py-1 text-xs font-semibold ${styles[status]}`;
+        badge.textContent =
+            status === 'loaded' ? `✔ ${name} — will be merged with each POD`
+            : status === 'error' ? '⚠ Could not read the agreement file'
+            : 'No agreement selected — PODs download unmerged';
+        badge.title = status === 'loaded' ? name : '';
+    }
+
+    function setProcessing(isProcessing) {
+        const btn = $('processBtn');
+        btn.disabled = isProcessing;
+        $('processBtnSpinner').classList.toggle('hidden', !isProcessing);
+        $('processBtnLabel').textContent = isProcessing ? 'Processing…' : 'Process Excel File(s)';
+    }
+
+    // -----------------------------------------------------------------
+    // Step 2 — account summary cards
+    // -----------------------------------------------------------------
+    /** A label/value row inside an account card. */
+    function kvRow(label, value) {
+        return `
+        <div class="flex gap-3 text-sm">
+            <dt class="w-16 shrink-0 pt-px text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">${label}</dt>
+            <dd class="min-w-0 flex-1 break-words text-slate-700 dark:text-slate-200">${value ? esc(value) : '<span class="text-slate-400 dark:text-slate-600">—</span>'}</dd>
+        </div>`;
+    }
+
+    function renderAccountCards() {
+        const grid = $('accountCardsGrid');
+        const { files, deposits } = state.data;
+
+        grid.innerHTML = files
+            .map((file, idx) => {
+                // headers are REQUIRED_ASSET_COLS order: institution, mask, name, names, addresses, emails
+                const [instCol, maskCol, acctCol, namesCol, addrCol, emailCol] = file.asset.headers;
+                const depositCount = deposits.filter((d) => d._fileIndex === idx).length;
+                const institution = file.asset.data[0] ? String(file.asset.data[0][instCol] || '') : '';
+
+                const accountBlocks = file.asset.data
+                    .map((row) => {
+                        const mask = String(row[maskCol] || '').trim();
+                        return `
+                    <div class="space-y-2.5">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="min-w-0 truncate text-sm font-semibold text-slate-800 dark:text-slate-100" title="${esc(row[acctCol])}">${esc(row[acctCol]) || 'Account'}</span>
+                            ${mask ? `<span class="shrink-0 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-xs font-bold tracking-wider text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300">•••• ${esc(mask)}</span>` : ''}
+                        </div>
+                        <dl class="space-y-1.5">
+                            ${kvRow('Holder', row[namesCol])}
+                            ${kvRow('Address', row[addrCol])}
+                            ${kvRow('Email', row[emailCol])}
+                        </dl>
+                    </div>`;
+                    })
+                    .join('<div class="my-4 border-t border-dashed border-slate-200 dark:border-slate-700/60"></div>');
+
+                return `
+            <article class="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <header class="mb-4 flex items-center gap-3">
+                    <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-600/10 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
+                        ${icon(ICONS.bank, 'h-5 w-5')}
+                    </span>
+                    <div class="min-w-0">
+                        <h3 class="truncate text-base font-semibold tracking-tight text-slate-900 dark:text-white" title="${esc(institution)}">${esc(institution) || 'Institution'}</h3>
+                        <p class="truncate text-xs text-slate-400 dark:text-slate-500" title="${esc(file.fileName)}">${esc(file.fileName)}</p>
+                    </div>
+                </header>
+                <div class="flex-1">${accountBlocks || '<p class="text-sm text-slate-400">No account rows found.</p>'}</div>
+                <footer class="mt-4 border-t border-slate-100 pt-3 text-xs font-medium text-slate-400 dark:border-slate-800 dark:text-slate-500">
+                    ${depositCount} deposit${depositCount === 1 ? '' : 's'} detected in this report
+                </footer>
+            </article>`;
+            })
+            .join('');
+    }
+
+    // -----------------------------------------------------------------
+    // Step 3 — deposits table
+    // -----------------------------------------------------------------
+    function emptyPanel(title, subtitle) {
+        return `
+        <div class="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 px-6 py-14 text-center dark:border-slate-700">
+            <span class="grid h-11 w-11 place-items-center rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
+                ${icon(ICONS.check, 'h-5 w-5')}
+            </span>
+            <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">${title}</p>
+            <p class="max-w-md text-xs leading-relaxed text-slate-400 dark:text-slate-500">${subtitle}</p>
+        </div>`;
+    }
+
+    function renderCounts() {
+        const total = state.data.deposits.length;
+        const active = state.activeDeposits().length;
+        const processed = total - active;
+        const chip = (label, value, dot) => `
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400">
+                <span class="h-1.5 w-1.5 rounded-full ${dot}"></span>${label}
+                <span class="font-bold text-slate-800 dark:text-slate-100">${value}</span>
+            </span>`;
+        $('depositCounts').innerHTML =
+            chip('Total', total, 'bg-slate-400 dark:bg-slate-500') +
+            chip('Active', active, 'bg-emerald-500') +
+            chip('Processed', processed, 'bg-amber-500');
+    }
+
+    /** Sync the segmented Filtered/Original control with state. */
+    function updateViewToggle() {
+        const mode = state.data.viewMode;
+        const filteredBtn = $('viewFilteredBtn');
+        const originalBtn = $('viewOriginalBtn');
+        filteredBtn.className = `${SEG_BASE} ${mode === 'filtered' ? SEG_ACTIVE : SEG_INACTIVE}`;
+        originalBtn.className = `${SEG_BASE} ${mode === 'original' ? SEG_ACTIVE : SEG_INACTIVE}`;
+        filteredBtn.setAttribute('aria-pressed', String(mode === 'filtered'));
+        originalBtn.setAttribute('aria-pressed', String(mode === 'original'));
+    }
+
+    function setViewMode(mode) {
+        state.data.viewMode = mode;
+        updateViewToggle();
+        renderDepositsTable();
+    }
+
+    function renderDepositsTable() {
+        const container = $('depositsTableContainer');
+        const mode = state.data.viewMode;
+        const rows = mode === 'original' ? state.data.deposits : state.activeDeposits();
+
+        if (state.data.deposits.length === 0) {
+            container.innerHTML = '<p class="py-8 text-center text-sm text-slate-400">No deposits found.</p>';
+            return;
+        }
+        if (rows.length === 0) {
+            container.innerHTML = emptyPanel(
+                'All deposits processed',
+                'Every active deposit has been captured in a generated POD. Switch to the Original view to audit the full list, or restore a processed keyword below.'
+            );
+            return;
+        }
+
+        const showStatus = mode === 'original';
+        const auditBanner = showStatus
+            ? `<div class="flex items-center gap-2 rounded-t-xl border-x border-t border-amber-300/60 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-800 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-300">
+                   <span aria-hidden="true">⚠</span> Audit view — read-only reference of every detected deposit. POD generation always uses the Filtered (active) list.
+               </div>`
+            : '';
+
+        const headCells =
+            `<th scope="col" class="${TH_BASE}">Date</th>` +
+            `<th scope="col" class="${TH_BASE} text-right">Amount</th>` +
+            `<th scope="col" class="${TH_BASE}">Original Description</th>` +
+            `<th scope="col" class="${TH_BASE}">Source File</th>` +
+            (showStatus ? `<th scope="col" class="${TH_BASE}">Status</th>` : '');
+
+        const bodyRows = rows
+            .map((d) => {
+                const dimmed = showStatus && d._hidden ? ' opacity-55' : '';
+                const statusCell = !showStatus
+                    ? ''
+                    : `<td class="${TD_BASE} whitespace-nowrap">${
+                          d._hidden
+                              ? `<span class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">Processed · ${esc(d._hiddenBy)}</span>`
+                              : '<span class="text-[11px] font-medium text-slate-400 dark:text-slate-500">Active</span>'
+                      }</td>`;
+                return `
+            <tr class="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50${dimmed}">
+                <td class="${TD_BASE} whitespace-nowrap font-mono text-xs text-slate-600 dark:text-slate-300">${esc(utils.formatDateUS(d._dateRaw))}</td>
+                <td class="${TD_BASE} whitespace-nowrap text-right font-mono text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">${esc(utils.formatCurrency(d._Amount_Numeric, d._currency))}</td>
+                <td class="${TD_BASE} text-sm text-slate-700 dark:text-slate-200"><span class="block max-w-xl truncate" title="${esc(d._desc)}">${esc(d._desc) || '<span class="text-slate-400 dark:text-slate-600">—</span>'}</span></td>
+                <td class="${TD_BASE} text-xs text-slate-500 dark:text-slate-400"><span class="block max-w-[13rem] truncate" title="${esc(d._fileName)}">${esc(d._fileName)}</span></td>
+                ${statusCell}
+            </tr>`;
+            })
+            .join('');
+
+        container.innerHTML = `
+            ${auditBanner}
+            <div class="max-h-[32rem] overflow-auto ${showStatus ? 'rounded-b-xl border-x border-b' : 'rounded-xl border'} border-slate-200 dark:border-slate-800">
+                <table class="w-full border-collapse text-left">
+                    <thead><tr>${headCells}</tr></thead>
+                    <tbody class="bg-white dark:bg-slate-900/40">${bodyRows}</tbody>
+                </table>
+            </div>`;
+    }
+
+    // -----------------------------------------------------------------
+    // Step 4 — processed keyword chips + generated PDFs
+    // -----------------------------------------------------------------
+    function renderProcessedChips() {
+        const wrap = $('processedChipsWrap');
+        const box = $('processedChips');
+        const list = state.data.processedKeywords;
+
+        wrap.classList.toggle('hidden', list.length === 0);
+        box.innerHTML = list
+            .map(
+                (p) => `
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 py-1 pl-3 pr-1.5 text-xs font-semibold text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300">
+                ${esc(p.keyword)}
+                <span class="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300">${p.count}</span>
+                <button type="button" data-restore-keyword="${esc(p.keyword)}"
+                    class="grid h-5 w-5 place-items-center rounded-full text-indigo-400 transition-colors hover:bg-indigo-200 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:hover:bg-indigo-500/30 dark:hover:text-white"
+                    title="Restore these deposits to the active list" aria-label="Restore keyword ${esc(p.keyword)}">×</button>
+            </span>`
+            )
+            .join('');
+    }
+
+    function addGeneratedPdfItem({ podFilename, mergedFilename, infoLine }) {
+        const list = $('generatedPdfsList');
+        const item = document.createElement('div');
+        item.className =
+            'toast-enter flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/60';
+        item.innerHTML = `
+            <span class="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
+                ${icon(ICONS.check, 'h-4 w-4')}
+            </span>
+            <div class="min-w-0">
+                <p class="truncate font-mono text-sm font-semibold text-slate-800 dark:text-slate-100" title="${esc(podFilename)}">${esc(podFilename)}</p>
+                ${mergedFilename ? `<p class="mt-0.5 truncate font-mono text-xs font-medium text-indigo-600 dark:text-indigo-400" title="${esc(mergedFilename)}">+ ${esc(mergedFilename)} <span class="font-sans text-slate-400 dark:text-slate-500">(agreement merged)</span></p>` : ''}
+                <p class="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">${esc(infoLine)}</p>
+            </div>`;
+        list.prepend(item);
+    }
+
+    // -----------------------------------------------------------------
+    // Section visibility / bulk refresh
+    // -----------------------------------------------------------------
+    function revealResults() {
+        ['step2', 'step3', 'step4'].forEach((id) => $(id).classList.remove('hidden'));
+    }
+
+    function resetUiForNewFiles() {
+        ['step2', 'step3', 'step4'].forEach((id) => $(id).classList.add('hidden'));
+        $('accountCardsGrid').innerHTML = '';
+        $('depositsTableContainer').innerHTML = '';
+        $('generatedPdfsList').innerHTML = '';
+        $('processedChips').innerHTML = '';
+        $('processedChipsWrap').classList.add('hidden');
+        $('depositCounts').innerHTML = '';
+        $('step1Messages').innerHTML = '';
+        $('step4Messages').innerHTML = '';
+        updateViewToggle();
+    }
+
+    /** Re-render every data-driven view after a successful parse. */
+    function refreshDataViews() {
+        renderAccountCards();
+        renderCounts();
+        updateViewToggle();
+        renderDepositsTable();
+        renderProcessedChips();
+    }
+
+    // -----------------------------------------------------------------
+    // Theme
+    // -----------------------------------------------------------------
+    function applyTheme(theme) {
+        const dark = theme !== 'light';
+        document.documentElement.classList.toggle('dark', dark);
+        try {
+            localStorage.setItem(config.THEME_STORAGE_KEY, dark ? 'dark' : 'light');
+        } catch (_) { /* private browsing — theme just won't persist */ }
+        $('themeIconSun').classList.toggle('hidden', !dark);
+        $('themeIconMoon').classList.toggle('hidden', dark);
+    }
+
+    /** Dark is the default; an explicit "light" choice is respected. */
+    function initTheme() {
+        let saved = null;
+        try {
+            saved = localStorage.getItem(config.THEME_STORAGE_KEY);
+        } catch (_) { /* ignore */ }
+        applyTheme(saved === 'light' ? 'light' : 'dark');
+    }
+
+    function toggleTheme() {
+        applyTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark');
+    }
+
+    POD.ui = Object.freeze({
+        showMessage,
+        renderSelectedFiles,
+        setDropzoneActive,
+        updateAgreementBadge,
+        setProcessing,
+        renderAccountCards,
+        renderCounts,
+        renderDepositsTable,
+        renderProcessedChips,
+        addGeneratedPdfItem,
+        setViewMode,
+        updateViewToggle,
+        revealResults,
+        resetUiForNewFiles,
+        refreshDataViews,
+        initTheme,
+        toggleTheme,
+    });
+})(window.POD = window.POD || {});
+
+</script>
+    <script>
+/**
+ * POD Generator — application orchestration.
+ *
+ * Wires DOM events to the parser, state, PDF generator, and UI modules.
+ * Workflow: select files → process → review accounts & deposits → generate
+ * keyword PODs (matching deposits are then hidden from the active list).
+ */
+(function (POD) {
+    'use strict';
+
+    const { config, state, utils, parser, pdf, ui } = POD;
+    const $ = (id) => document.getElementById(id);
+
+    // -----------------------------------------------------------------
+    // Reset
+    // -----------------------------------------------------------------
+    /**
+     * Return to a clean slate for a new batch of files.
+     * Parity with the original tool: the agreement PDF deliberately survives
+     * so one agreement can be reused across batches.
+     */
+    function resetApplication({ clearFileInput = false } = {}) {
+        state.resetAll();
+        if (clearFileInput) {
+            $('excelFile').value = '';
+            ui.renderSelectedFiles([]);
+        }
+        $('clientName').value = '';
+        $('keywordInput').value = '';
+        ui.resetUiForNewFiles();
+        ui.setProcessing(false);
+    }
+
+    // -----------------------------------------------------------------
+    // Step 1 — file selection + processing
+    // -----------------------------------------------------------------
+    function handleFilesSelected() {
+        const input = $('excelFile');
+        if (!input.files || input.files.length === 0) return;
+        resetApplication(); // new batch resets the workspace (agreement kept)
+        ui.renderSelectedFiles(input.files);
+        ui.showMessage(
+            'step1Messages',
+            `${input.files.length} file(s) ready — enter the client identifier and click Process.`,
+            'info'
+        );
+    }
+
+    async function processExcel() {
+        const input = $('excelFile');
+        const files = Array.from(input.files || []);
+        if (files.length === 0) {
+            ui.showMessage('step1Messages', 'Please select one or more Excel files.', 'error');
+            return;
+        }
+        const clientName = $('clientName').value.trim();
+        if (!clientName) {
+            ui.showMessage('step1Messages', 'Please enter a client identifier — it is used to name the PDFs.', 'error');
+            return;
+        }
+
+        // Re-processing the same selection starts from clean stores (the
+        // original tool accumulated duplicate entries here).
+        state.resetData();
+        state.data.clientName = clientName;
+        ui.setProcessing(true);
+
+        try {
+            const { files: parsedFiles, deposits } = await parser.processFiles(files);
+
+            if (deposits.length === 0) {
+                ui.showMessage('step1Messages', 'No positive transactions (deposits) found in any of the files.', 'warning');
+                return;
+            }
+
+            state.data.files = parsedFiles;
+            state.data.deposits = deposits;
+
+            ui.refreshDataViews();
+            ui.revealResults();
+            ui.showMessage(
+                'step1Messages',
+                `Loaded ${deposits.length} deposits from ${parsedFiles.length} file(s).`,
+                'success'
+            );
+            $('step2').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch (error) {
+            // Reset first, then report — the original showed the error and
+            // immediately wiped it during its own reset.
+            resetApplication({ clearFileInput: true });
+            ui.showMessage('step1Messages', `Error: ${error.message}`, 'error');
+        } finally {
+            ui.setProcessing(false);
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // Step 4 — POD generation + hide mechanic
+    // -----------------------------------------------------------------
+    async function generatePOD() {
+        const input = $('keywordInput');
+        const keyword = input.value.trim();
+        if (!keyword) {
+            ui.showMessage('step4Messages', 'Please enter a keyword.', 'warning');
+            return;
+        }
+
+        // The Original view is audit-only: generation always pulls from the
+        // active (filtered) list. Switch back gracefully and tell the user.
+        if (state.data.viewMode === 'original') {
+            ui.setViewMode('filtered');
+            ui.showMessage(
+                'step4Messages',
+                'Switched back to the Filtered view — PODs are always generated from the active (unprocessed) list.',
+                'info'
+            );
+        }
+
+        const matches = state.matchActive(keyword);
+        if (matches.length === 0) {
+            const alreadyProcessed = state.matchHidden(keyword).length;
+            ui.showMessage(
+                'step4Messages',
+                alreadyProcessed > 0
+                    ? `No active deposits match "${keyword}" — ${alreadyProcessed} matching deposit(s) were already processed. Restore that keyword chip to regenerate.`
+                    : `No deposits found matching "${keyword}".`,
+                'warning'
+            );
+            return;
+        }
+
+        // Group matches by source file; each group largest-first so the
+        // one-page trim keeps the highest-value deposits.
+        const groups = {};
+        matches.forEach((m) => {
+            (groups[m._fileIndex] = groups[m._fileIndex] || []).push(m);
+        });
+        Object.values(groups).forEach((g) => g.sort((a, b) => b._Amount_Numeric - a._Amount_Numeric));
+
+        const fileCount = Object.keys(groups).length;
+        ui.showMessage('step4Messages', `Found ${matches.length} deposit(s) in ${fileCount} file(s) matching "${keyword}".`, 'info');
+
+        const generateBtn = $('generateBtn');
+        generateBtn.disabled = true;
+        try {
+            const { doc, stats } = pdf.buildPodDocument(groups, state.data.files);
+
+            const safeKeyword = utils.sanitizeForFilename(keyword, config.MAX_KEYWORD_FILENAME_LEN).toUpperCase();
+            const safeClient = utils.sanitizeForFilename(state.data.clientName, config.MAX_CLIENT_FILENAME_LEN).toUpperCase();
+            const podFilename = `${safeClient}_${safeKeyword}_POD_${state.data.pdfCounter}.pdf`;
+            const mergedFilename = `${safeClient}_${safeKeyword}_AGREEMENT_POD_${state.data.pdfCounter}.pdf`;
+
+            const podBytes = new Uint8Array(doc.output('arraybuffer'));
+            utils.downloadBytes(podBytes, podFilename);
+
+            let mergedDownloaded = false;
+            if (state.data.agreement.bytes) {
+                try {
+                    const mergedBytes = await pdf.mergeAgreementWithPOD(state.data.agreement.bytes, podBytes);
+                    utils.downloadBytes(mergedBytes, mergedFilename);
+                    mergedDownloaded = true;
+                } catch (mergeError) {
+                    ui.showMessage('step4Messages', `POD generated, but the agreement merge failed: ${mergeError.message}`, 'warning');
+                }
+            }
+
+            // HIDE MECHANIC — only after successful generation: matching
+            // deposits leave the active list so the team never re-reviews
+            // processed transactions.
+            state.hideDeposits(matches, keyword);
+            state.data.pdfCounter++;
+            input.value = '';
+
+            ui.renderCounts();
+            ui.renderDepositsTable();
+            ui.renderProcessedChips();
+            ui.addGeneratedPdfItem({
+                podFilename,
+                mergedFilename: mergedDownloaded ? mergedFilename : null,
+                infoLine:
+                    `${stats.totalIncluded} of ${matches.length} matching deposit(s) included (largest first) ` +
+                    `across ${fileCount} file(s) • Keyword: "${keyword}"` +
+                    (stats.totalTrimmed > 0 ? ` • ${stats.totalTrimmed} lower-value row(s) omitted for the 1-page limit` : ''),
+            });
+
+            if (stats.forcedFiles > 0) {
+                ui.showMessage(
+                    'step4Messages',
+                    `${stats.forcedFiles} file section(s) had an unusually large Asset Summary — one transaction row was kept, but verify the page layout.`,
+                    'warning'
+                );
+            }
+            ui.showMessage(
+                'step4Messages',
+                `Generated ${podFilename}${mergedDownloaded ? ` + ${mergedFilename}` : ''}. ` +
+                    `${matches.length} matching deposit(s) are now hidden from the active list.`,
+                'success'
+            );
+        } catch (error) {
+            ui.showMessage('step4Messages', `Error generating PDF: ${error.message}`, 'error');
+        } finally {
+            generateBtn.disabled = false;
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // Event wiring
+    // -----------------------------------------------------------------
+    function initDropzone() {
+        const dropzone = $('dropzone');
+        const input = $('excelFile');
+
+        dropzone.addEventListener('click', () => input.click());
+        dropzone.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                input.click();
+            }
+        });
+        ['dragenter', 'dragover'].forEach((evt) =>
+            dropzone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                ui.setDropzoneActive(true);
+            })
+        );
+        ['dragleave', 'drop'].forEach((evt) =>
+            dropzone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                ui.setDropzoneActive(false);
+            })
+        );
+        dropzone.addEventListener('drop', (e) => {
+            const dropped = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+            if (dropped.length === 0) return;
+            const excelFiles = dropped.filter((f) =>
+                config.EXCEL_EXTENSIONS.some((ext) => f.name.toLowerCase().endsWith(ext))
+            );
+            if (excelFiles.length === 0) {
+                ui.showMessage('step1Messages', 'Only .xlsx / .xls files are accepted.', 'warning');
+                return;
+            }
+            if (excelFiles.length < dropped.length) {
+                ui.showMessage('step1Messages', `${dropped.length - excelFiles.length} non-Excel file(s) were ignored.`, 'warning');
+            }
+            const dt = new DataTransfer();
+            excelFiles.forEach((f) => dt.items.add(f));
+            input.files = dt.files;
+            handleFilesSelected();
+        });
+    }
+
+    async function handleAgreementChange(e) {
+        const file = e.target.files[0];
+        if (!file) {
+            state.data.agreement = { bytes: null, name: '' };
+            ui.updateAgreementBadge('empty');
+            return;
+        }
+        try {
+            state.data.agreement = { bytes: await file.arrayBuffer(), name: file.name };
+            ui.updateAgreementBadge('loaded', file.name);
+        } catch (_) {
+            state.data.agreement = { bytes: null, name: '' };
+            ui.updateAgreementBadge('error');
+        }
+    }
+
+    function init() {
+        ui.initTheme();
+        $('themeToggle').addEventListener('click', ui.toggleTheme);
+
+        initDropzone();
+        $('excelFile').addEventListener('change', handleFilesSelected);
+        $('agreementFile').addEventListener('change', handleAgreementChange);
+        $('agreementPickBtn').addEventListener('click', () => $('agreementFile').click());
+        $('processBtn').addEventListener('click', processExcel);
+
+        $('generateBtn').addEventListener('click', generatePOD);
+        $('keywordInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                generatePOD();
+            }
+        });
+
+        $('viewFilteredBtn').addEventListener('click', () => ui.setViewMode('filtered'));
+        $('viewOriginalBtn').addEventListener('click', () => ui.setViewMode('original'));
+
+        // Restore buttons are re-rendered with the chips — delegate once.
+        $('processedChips').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-restore-keyword]');
+            if (!btn) return;
+            const keyword = btn.getAttribute('data-restore-keyword');
+            const restored = state.restoreKeyword(keyword);
+            ui.renderCounts();
+            ui.renderDepositsTable();
+            ui.renderProcessedChips();
+            ui.showMessage('step4Messages', `Restored ${restored} deposit(s) from "${keyword}" to the active list.`, 'info');
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+})(window.POD = window.POD || {});
+
+</script>
+</body>
+</html>
