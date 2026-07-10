@@ -1275,8 +1275,8 @@
             <tr class="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50${dimmed}">
                 <td class="${TD_BASE} whitespace-nowrap font-mono text-xs text-slate-600 dark:text-slate-300">${esc(utils.formatDateUS(d._dateRaw))}</td>
                 <td class="${TD_BASE} whitespace-nowrap text-right font-mono text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">${esc(utils.formatCurrency(d._Amount_Numeric, d._currency))}</td>
-                <td class="${TD_BASE} text-sm text-slate-700 dark:text-slate-200"><span class="block max-w-xl truncate" title="${esc(d._desc)}">${esc(d._desc) || '<span class="text-slate-400 dark:text-slate-600">—</span>'}</span></td>
-                <td class="${TD_BASE} text-xs text-slate-500 dark:text-slate-400"><span class="block max-w-[13rem] truncate" title="${esc(d._fileName)}">${esc(d._fileName)}</span></td>
+                <td class="${TD_BASE} whitespace-normal break-words text-sm leading-snug text-slate-700 dark:text-slate-200">${esc(d._desc) || '<span class="text-slate-400 dark:text-slate-600">—</span>'}</td>
+                <td class="${TD_BASE} min-w-[11rem] whitespace-normal break-all text-xs leading-snug text-slate-500 dark:text-slate-400">${esc(d._fileName)}</td>
                 ${statusCell}
             </tr>`;
             })
