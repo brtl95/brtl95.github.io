@@ -25,20 +25,20 @@
     }
 
     /**
-     * Format any Excel/Plaid date representation as MM/DD/YYYY.
+     * Parse any Excel/Plaid date representation into a JS Date.
      *
      * Handles: Excel serial numbers (via SheetJS), JS Date objects, ISO
      * strings, and US-style date strings. ISO strings ("2026-02-19") are
      * parsed as LOCAL dates — `new Date("2026-02-19")` is UTC midnight and
      * displays as the *previous day* in US timezones (bug in the original).
-     * Unparseable values fall back to their raw string form.
+     * @returns {Date|null} null when the value cannot be parsed.
      */
-    function formatDateUS(value) {
-        if (!value && value !== 0) return '';
+    function parseDateValue(value) {
+        if (!value && value !== 0) return null;
         let date;
         if (typeof value === 'number') {
             const parsed = XLSX.SSF.parse_date_code(value);
-            if (!parsed) return String(value);
+            if (!parsed) return null;
             date = new Date(parsed.y, parsed.m - 1, parsed.d);
         } else if (value instanceof Date) {
             date = value;
@@ -49,10 +49,32 @@
                 ? new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])) // local time, not UTC
                 : new Date(str);
         }
-        if (isNaN(date.getTime())) return String(value);
+        return isNaN(date.getTime()) ? null : date;
+    }
+
+    /**
+     * Format any Excel/Plaid date representation as MM/DD/YYYY.
+     * Unparseable values fall back to their raw string form.
+     */
+    function formatDateUS(value) {
+        if (!value && value !== 0) return '';
+        const date = parseDateValue(value);
+        if (!date) return String(value);
         const mm = String(date.getMonth() + 1).padStart(2, '0');
         const dd = String(date.getDate()).padStart(2, '0');
         return `${mm}/${dd}/${date.getFullYear()}`;
+    }
+
+    /**
+     * Verify a buffer actually begins with the PDF magic bytes.
+     * Catches mis-selected files at pick time instead of failing later,
+     * mid-merge, after a POD has already downloaded.
+     */
+    function looksLikePdf(buffer) {
+        const magic = POD.config.PDF_MAGIC;
+        if (!buffer || buffer.byteLength < magic.length) return false;
+        const head = new Uint8Array(buffer, 0, magic.length);
+        return String.fromCharCode.apply(null, head) === magic;
     }
 
     /** Format a numeric amount as currency for on-screen display. */
@@ -100,10 +122,12 @@
     POD.utils = Object.freeze({
         escapeHtml,
         findColumn,
+        parseDateValue,
         formatDateUS,
         formatCurrency,
         sanitizeForFilename,
         downloadBytes,
         formatFileSize,
+        looksLikePdf,
     });
 })(window.POD = window.POD || {});

@@ -74,5 +74,13 @@
         // ---------------------------------------------------------------
         MESSAGE_TIMEOUT_MS: 5000,
         THEME_STORAGE_KEY: 'pod-theme',
+        /** Row fade-out duration — must match .row-leaving in custom.css. */
+        ROW_FADE_MS: 260,
+        /** Label used as the "keyword" for manually excluded deposits. */
+        MANUAL_EXCLUDE_LABEL: 'manually excluded',
+        /** Trimmed deposits listed in a generated-PDF entry before "+N more". */
+        MAX_TRIMMED_DETAIL_ROWS: 5,
+        /** Magic bytes every real PDF starts with. */
+        PDF_MAGIC: '%PDF-',
     });
 })(window.POD = window.POD || {});

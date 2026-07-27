@@ -16,12 +16,12 @@ Everything runs **locally in the browser**. Spreadsheet data never leaves the ma
 
 ## Workflow
 
-1. **Source Files** — drag & drop one or more Plaid report `.xlsx` files, enter the client identifier (used in PDF filenames), and optionally attach the agreement PDF (concatenated UCC1 ACK + redacted agreement + UCC3 if applicable).
+1. **Source Files** — drag & drop (or click to browse) one or more Plaid report `.xlsx` files, enter the client identifier (used in PDF filenames), and optionally attach the agreement PDF (concatenated UCC1 ACK + redacted agreement + UCC3 if applicable) — **both upload areas accept drag & drop**. The agreement is verified to be a real PDF at selection time.
 2. **Account Summary** — verify institution, account mask, holder names, address, and email for every uploaded report at a glance.
-3. **Detected Deposits** — every positive transaction across all files, sorted high → low. Toggle between:
+3. **Detected Deposits** — every positive transaction across all files. **Click any column header to sort**, use **Search table** to filter for auditing, set a **Minimum amount** to hold trivial deposits out of the working list, or hover a row and click **×** to exclude a single deposit. Toggle between:
    - **Filtered** — the active working list (default; excludes processed deposits)
-   - **Original** — read-only audit view of *all* deposits, with processed rows badged by the keyword that captured them
-4. **Generate POD PDFs** — type a keyword (e.g. `SQUARE`); matching descriptions produce `CLIENT_KEYWORD_POD_n.pdf` (+ `..._AGREEMENT_POD_n.pdf` when an agreement is loaded). **After generation, matching deposits are hidden from the active list** so the team never re-reviews processed transactions. Restore any keyword via its chip.
+   - **Original** — read-only audit view of *all* deposits, with processed rows badged by the keyword that captured them and trimmed rows flagged
+4. **Generate POD PDFs** — type a keyword (e.g. `SQUARE`), or **comma-separate several** (`square, stripe`) to group merchants into one POD. A live preview shows how many active deposits match and their total value before you generate. Output is `CLIENT_KEYWORD_POD_n.pdf` (+ `..._AGREEMENT_POD_n.pdf` when an agreement is loaded). **Deposits that actually printed are hidden from the active list** so the team never re-reviews them; restore any keyword via its chip.
 
 ## Project structure
 
@@ -59,6 +59,10 @@ Table fonts, padding, header fill color, column sets, and file naming match the 
 | 4 | Re-clicking **Process** accumulated duplicate internal file entries | Stores reset at the start of every parse |
 | 5 | Spreadsheet cell values & keywords injected into HTML unescaped (XSS surface from crafted files) | Escaped everywhere |
 | 6 | Error toasts were wiped instantly by the automatic reset | Reset first, then report |
+| 7 | Deposits trimmed by the 1-page limit were marked "processed" despite never printing — they vanished from the active list unfiled | Only printed rows are hidden; trimmed rows stay active and flagged |
+| 8 | Any table update (generate, restore) rebuilt the whole table and snapped the scroll position back to the top | Persistent scroll shell; only rows are swapped |
+| 9 | The agreement field was click-to-browse only, and a file dropped slightly off-target navigated the browser away, destroying the session | Agreement dropzone + window-level drag guard |
+| 10 | A mis-selected agreement file only failed later, mid-merge, after the POD had already downloaded | PDF magic bytes verified at selection time |
 
 ### Intentional behaviors kept from the original
 - The **agreement PDF survives resets** — selecting new Excel files keeps the loaded agreement so one agreement can serve multiple batches.
@@ -66,9 +70,15 @@ Table fonts, padding, header fill color, column sets, and file naming match the 
 - `Name` column: Plaid's "Name" is a cleaned duplicate of "Original description" — the UI shows only **Original description** (the column keyword search matches). The PDF still contains both columns.
 
 ### Hide mechanic semantics
-- Hiding happens **only after a successful PDF generation**, and applies to exactly the deposits matched by that keyword at that moment.
+- Hiding happens **only after a successful PDF generation**, and applies to **only the deposits that actually printed in the PDF**. Rows the 1-page limit trimmed away never appeared in a filing, so they stay in the active list — flagged `Trimmed · keyword` in the Original view — and can be captured by running the same keyword again. (Earlier versions hid every match, so on a 44-match keyword that printed 24 rows, 20 deposits silently disappeared without ever being filed.)
+- The generated-PDF history itemizes exactly which deposits were trimmed, and shows the **total dollar value** of what the POD contains.
 - The **Original** view is strictly visual auditing. Attempting to generate from it auto-switches back to Filtered (with a notice) — generation always pulls from the active list.
+- Manual per-row exclusions and the minimum-amount threshold also keep deposits out of PODs; exclusions appear as a `manually excluded` chip and are restorable the same way.
 - Hide state is **session-only** by design: reloading the page requires re-uploading files anyway.
+
+### Table behavior
+- The scrollable table shell is rendered **once**; only its rows are swapped on updates, so **your scroll position is preserved** when generating a POD, excluding a row, sorting, or searching. Rows leaving the active list fade out briefly so the change is visible. (Switching between Filtered and Original rebuilds the table and returns to the top on purpose — the row set changes meaning.)
+- A window-level drag guard cancels file drops that land outside an upload zone. Without it, the browser navigates away to the dropped file and **silently destroys the session** — parsed deposits, processed keywords, and generated history all lost.
 
 ## Dependencies (CDN, pinned)
 

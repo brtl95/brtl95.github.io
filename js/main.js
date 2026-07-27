@@ -119,13 +119,14 @@
         const matches = state.matchActive(keyword);
         if (matches.length === 0) {
             const alreadyProcessed = state.matchHidden(keyword).length;
-            ui.showMessage(
-                'step4Messages',
-                alreadyProcessed > 0
-                    ? `No active deposits match "${keyword}" — ${alreadyProcessed} matching deposit(s) were already processed. Restore that keyword chip to regenerate.`
-                    : `No deposits found matching "${keyword}".`,
-                'warning'
-            );
+            const belowMin = state.matchBelowThreshold(keyword).length;
+            let reason = `No deposits found matching "${keyword}".`;
+            if (alreadyProcessed > 0) {
+                reason = `No active deposits match "${keyword}" — ${alreadyProcessed} matching deposit(s) were already processed. Restore that keyword chip to regenerate.`;
+            } else if (belowMin > 0) {
+                reason = `No active deposits match "${keyword}" — ${belowMin} matching deposit(s) are held out by the minimum-amount filter. Lower or clear it to include them.`;
+            }
+            ui.showMessage('step4Messages', reason, 'warning');
             return;
         }
 
@@ -164,24 +165,35 @@
                 }
             }
 
-            // HIDE MECHANIC — only after successful generation: matching
-            // deposits leave the active list so the team never re-reviews
-            // processed transactions.
-            state.hideDeposits(matches, keyword);
+            // HIDE MECHANIC — only after successful generation, and only for
+            // deposits that ACTUALLY PRINTED. Rows the one-page limit trimmed
+            // never appeared in a filing, so they stay active (flagged
+            // "Trimmed" in the audit view) and can go in a follow-up POD.
+            state.hideDeposits(stats.printed, keyword);
+            state.markTrimmed(stats.trimmed, keyword);
             state.data.pdfCounter++;
             input.value = '';
 
+            const printedTotal = utils.formatCurrency(
+                state.sumAmounts(stats.printed),
+                stats.printed.length > 0 ? stats.printed[0]._currency : ''
+            );
+
             ui.renderCounts();
-            ui.renderDepositsTable();
             ui.renderProcessedChips();
+            ui.renderKeywordPreview();
             ui.addGeneratedPdfItem({
                 podFilename,
                 mergedFilename: mergedDownloaded ? mergedFilename : null,
                 infoLine:
                     `${stats.totalIncluded} of ${matches.length} matching deposit(s) included (largest first) ` +
-                    `across ${fileCount} file(s) • Keyword: "${keyword}"` +
-                    (stats.totalTrimmed > 0 ? ` • ${stats.totalTrimmed} lower-value row(s) omitted for the 1-page limit` : ''),
+                    `across ${fileCount} file(s) • Keyword: "${keyword}"`,
+                totalLine: `Total deposits shown in this POD: ${printedTotal}`,
+                trimmed: stats.trimmed,
             });
+
+            // Animate only the printed rows out, preserving scroll position.
+            ui.removeRows(stats.printed.map((d) => d._uid));
 
             if (stats.forcedFiles > 0) {
                 ui.showMessage(
@@ -193,7 +205,10 @@
             ui.showMessage(
                 'step4Messages',
                 `Generated ${podFilename}${mergedDownloaded ? ` + ${mergedFilename}` : ''}. ` +
-                    `${matches.length} matching deposit(s) are now hidden from the active list.`,
+                    `${stats.printed.length} printed deposit(s) hidden from the active list` +
+                    (stats.totalTrimmed > 0
+                        ? `; ${stats.totalTrimmed} trimmed row(s) kept active for a follow-up POD.`
+                        : '.'),
                 'success'
             );
         } catch (error) {
@@ -206,60 +221,149 @@
     // -----------------------------------------------------------------
     // Event wiring
     // -----------------------------------------------------------------
-    function initDropzone() {
-        const dropzone = $('dropzone');
-        const input = $('excelFile');
+    /**
+     * Wire a styled element as a dropzone for a hidden file input.
+     *
+     * Shared by the Excel and agreement zones so both behave identically:
+     * click / Enter / Space to browse, highlight while dragging, and
+     * extension filtering with a clear warning on rejects.
+     *
+     * `dragenter`/`dragleave` fire when moving between child elements, so a
+     * depth counter keeps the highlight from flickering.
+     *
+     * @param {Object}   opts
+     * @param {string}   opts.zoneId       styled dropzone element id
+     * @param {string}   opts.inputId      hidden <input type=file> id
+     * @param {string[]} opts.extensions   accepted lowercase extensions
+     * @param {boolean}  opts.multiple     accept more than one file
+     * @param {string}   opts.messageId    container for warnings
+     * @param {string}   opts.rejectText   warning when nothing matches
+     * @param {Function} opts.onFiles      called with the accepted FileList
+     */
+    function initDropzone(opts) {
+        const zone = $(opts.zoneId);
+        const input = $(opts.inputId);
+        let depth = 0;
 
-        dropzone.addEventListener('click', () => input.click());
-        dropzone.addEventListener('keydown', (e) => {
+        const setActive = (active) => ui.setDropzoneActive(opts.zoneId, active);
+
+        zone.addEventListener('click', () => input.click());
+        zone.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
                 input.click();
             }
         });
-        ['dragenter', 'dragover'].forEach((evt) =>
-            dropzone.addEventListener(evt, (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                ui.setDropzoneActive(true);
-            })
-        );
-        ['dragleave', 'drop'].forEach((evt) =>
-            dropzone.addEventListener(evt, (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                ui.setDropzoneActive(false);
-            })
-        );
-        dropzone.addEventListener('drop', (e) => {
+
+        zone.addEventListener('dragenter', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            depth++;
+            setActive(true);
+        });
+        zone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+            setActive(true);
+        });
+        zone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            depth = Math.max(0, depth - 1);
+            if (depth === 0) setActive(false);
+        });
+
+        zone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            depth = 0;
+            setActive(false);
+
             const dropped = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
             if (dropped.length === 0) return;
-            const excelFiles = dropped.filter((f) =>
-                config.EXCEL_EXTENSIONS.some((ext) => f.name.toLowerCase().endsWith(ext))
+
+            const accepted = dropped.filter((f) =>
+                opts.extensions.some((ext) => f.name.toLowerCase().endsWith(ext))
             );
-            if (excelFiles.length === 0) {
-                ui.showMessage('step1Messages', 'Only .xlsx / .xls files are accepted.', 'warning');
+            if (accepted.length === 0) {
+                ui.showMessage(opts.messageId, opts.rejectText, 'warning');
                 return;
             }
-            if (excelFiles.length < dropped.length) {
-                ui.showMessage('step1Messages', `${dropped.length - excelFiles.length} non-Excel file(s) were ignored.`, 'warning');
+            if (accepted.length < dropped.length) {
+                ui.showMessage(
+                    opts.messageId,
+                    `${dropped.length - accepted.length} unsupported file(s) were ignored.`,
+                    'warning'
+                );
             }
+
+            const keep = opts.multiple ? accepted : accepted.slice(0, 1);
+            if (!opts.multiple && accepted.length > 1) {
+                ui.showMessage(opts.messageId, `Only one file is used here — kept "${keep[0].name}".`, 'info');
+            }
+
+            // Route through the input's files so dropped and browsed files
+            // follow the exact same downstream code path.
             const dt = new DataTransfer();
-            excelFiles.forEach((f) => dt.items.add(f));
+            keep.forEach((f) => dt.items.add(f));
             input.files = dt.files;
-            handleFilesSelected();
+            opts.onFiles(input.files);
         });
     }
 
-    async function handleAgreementChange(e) {
-        const file = e.target.files[0];
+    /**
+     * Swallow file drops that land outside a dropzone.
+     *
+     * Without this the browser navigates away to the dropped file, which
+     * silently destroys the session — parsed deposits, processed keywords and
+     * the generated-PDF history all vanish with no warning.
+     */
+    function initWindowDragGuard() {
+        const insideZone = (target) =>
+            target && target.closest && target.closest('#dropzone, #agreementDropzone');
+
+        window.addEventListener('dragover', (e) => {
+            if (insideZone(e.target)) return;
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+        });
+        window.addEventListener('drop', (e) => {
+            if (insideZone(e.target)) return;
+            e.preventDefault();
+            const hasFiles = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0;
+            if (hasFiles) {
+                ui.showMessage(
+                    'step1Messages',
+                    'Drop files onto one of the upload areas — the Plaid report zone or the agreement zone.',
+                    'info'
+                );
+            }
+        });
+    }
+
+    /** Read, validate, and store the agreement PDF. */
+    async function loadAgreementFile(file) {
         if (!file) {
             state.data.agreement = { bytes: null, name: '' };
             ui.updateAgreementBadge('empty');
             return;
         }
         try {
-            state.data.agreement = { bytes: await file.arrayBuffer(), name: file.name };
+            const bytes = await file.arrayBuffer();
+            // Verify the magic bytes now rather than failing later, mid-merge,
+            // after a POD has already downloaded.
+            if (!utils.looksLikePdf(bytes)) {
+                state.data.agreement = { bytes: null, name: '' };
+                ui.updateAgreementBadge('error');
+                ui.showMessage(
+                    'step1Messages',
+                    `"${file.name}" is not a readable PDF — it was not loaded.`,
+                    'error'
+                );
+                return;
+            }
+            state.data.agreement = { bytes, name: file.name };
             ui.updateAgreementBadge('loaded', file.name);
         } catch (_) {
             state.data.agreement = { bytes: null, name: '' };
@@ -271,22 +375,82 @@
         ui.initTheme();
         $('themeToggle').addEventListener('click', ui.toggleTheme);
 
-        initDropzone();
+        // --- Step 1: file inputs ---
+        initDropzone({
+            zoneId: 'dropzone',
+            inputId: 'excelFile',
+            extensions: config.EXCEL_EXTENSIONS,
+            multiple: true,
+            messageId: 'step1Messages',
+            rejectText: 'Only .xlsx / .xls files are accepted here.',
+            onFiles: handleFilesSelected,
+        });
+        initDropzone({
+            zoneId: 'agreementDropzone',
+            inputId: 'agreementFile',
+            extensions: ['.pdf'],
+            multiple: false,
+            messageId: 'step1Messages',
+            rejectText: 'The agreement must be a .pdf file.',
+            onFiles: (files) => loadAgreementFile(files[0]),
+        });
+        initWindowDragGuard();
+
         $('excelFile').addEventListener('change', handleFilesSelected);
-        $('agreementFile').addEventListener('change', handleAgreementChange);
-        $('agreementPickBtn').addEventListener('click', () => $('agreementFile').click());
+        $('agreementFile').addEventListener('change', (e) => loadAgreementFile(e.target.files[0]));
         $('processBtn').addEventListener('click', processExcel);
 
+        // --- Step 3: table controls ---
+        $('viewFilteredBtn').addEventListener('click', () => ui.setViewMode('filtered'));
+        $('viewOriginalBtn').addEventListener('click', () => ui.setViewMode('original'));
+
+        $('tableSearch').addEventListener('input', (e) => {
+            state.data.tableQuery = e.target.value;
+            ui.renderDepositsTable();
+        });
+        $('minAmount').addEventListener('input', (e) => {
+            const value = parseFloat(e.target.value);
+            state.data.minAmount = isNaN(value) || value < 0 ? 0 : value;
+            ui.renderCounts();
+            ui.renderDepositsTable();
+            ui.renderKeywordPreview();
+        });
+
+        // Sort headers and per-row exclude buttons are re-rendered on every
+        // table update — delegate from the stable container.
+        $('depositsTableContainer').addEventListener('click', (e) => {
+            const sortBtn = e.target.closest('[data-sort-key]');
+            if (sortBtn) {
+                state.toggleSort(sortBtn.getAttribute('data-sort-key'));
+                ui.renderDepositsTable();
+                return;
+            }
+            const excludeBtn = e.target.closest('[data-exclude-uid]');
+            if (excludeBtn) {
+                const uid = excludeBtn.getAttribute('data-exclude-uid');
+                const deposit = state.excludeDeposit(uid);
+                if (!deposit) return;
+                ui.renderCounts();
+                ui.renderProcessedChips();
+                ui.renderKeywordPreview();
+                ui.removeRows([uid]);
+                ui.showMessage(
+                    'step4Messages',
+                    `Excluded one deposit (${utils.formatCurrency(deposit._Amount_Numeric, deposit._currency)}). Restore it via the "${config.MANUAL_EXCLUDE_LABEL}" chip.`,
+                    'info'
+                );
+            }
+        });
+
+        // --- Step 4: generation ---
         $('generateBtn').addEventListener('click', generatePOD);
+        $('keywordInput').addEventListener('input', ui.renderKeywordPreview);
         $('keywordInput').addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
                 generatePOD();
             }
         });
-
-        $('viewFilteredBtn').addEventListener('click', () => ui.setViewMode('filtered'));
-        $('viewOriginalBtn').addEventListener('click', () => ui.setViewMode('original'));
 
         // Restore buttons are re-rendered with the chips — delegate once.
         $('processedChips').addEventListener('click', (e) => {
@@ -297,7 +461,8 @@
             ui.renderCounts();
             ui.renderDepositsTable();
             ui.renderProcessedChips();
-            ui.showMessage('step4Messages', `Restored ${restored} deposit(s) from "${keyword}" to the active list.`, 'info');
+            ui.renderKeywordPreview();
+            ui.showMessage('step4Messages', `Restored ${restored.length} deposit(s) from "${keyword}" to the active list.`, 'info');
         });
     }
 

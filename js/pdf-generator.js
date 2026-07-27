@@ -124,12 +124,22 @@
      *                          sorted high → low (largest deposits survive
      *                          the one-page trim).
      * @param {Array}  files    POD.state.data.files (asset data per index).
-     * @returns {{ doc, stats: { totalIncluded, totalTrimmed, pages, forcedFiles } }}
+     * @returns {{ doc, stats: { totalIncluded, totalTrimmed, pages, forcedFiles,
+     *          printed: Array, trimmed: Array } }} `printed` holds the deposits
+     *          that actually landed in the PDF and `trimmed` those omitted by
+     *          the one-page limit — the caller hides only the printed ones.
      */
     function buildPodDocument(groups, files) {
         const doc = newDoc();
         let isFirstFile = true;
-        const stats = { totalIncluded: 0, totalTrimmed: 0, pages: 0, forcedFiles: 0 };
+        const stats = {
+            totalIncluded: 0,
+            totalTrimmed: 0,
+            pages: 0,
+            forcedFiles: 0,
+            printed: [],
+            trimmed: [],
+        };
 
         for (const fileIndex of Object.keys(groups)) {
             if (!isFirstFile) doc.addPage();
@@ -160,6 +170,11 @@
 
             const fit = maxRowsThatFit(assetHead, assetBody, tranHead, allRows);
             renderFileSection(doc, assetHead, assetBody, tranHead, allRows.slice(0, fit.rows));
+
+            // `transactions` and `allRows` share an index, so the row split
+            // maps straight back to the deposit objects.
+            stats.printed.push(...transactions.slice(0, fit.rows));
+            stats.trimmed.push(...transactions.slice(fit.rows));
 
             stats.totalIncluded += fit.rows;
             stats.totalTrimmed += allRows.length - fit.rows;

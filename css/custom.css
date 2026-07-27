@@ -44,6 +44,25 @@
 }
 
 /*
+ * ---- Deposit rows leaving the active list ----
+ * Duration must stay in sync with config.ROW_FADE_MS (260ms), which gates
+ * the re-render. Gives a visible cue for what was just processed.
+ */
+.row-leaving {
+    opacity: 0;
+    background-color: rgb(251 191 36 / 0.14);
+    transition: opacity 0.26s ease, background-color 0.26s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+    .toast-enter,
+    .toast-leave,
+    .row-leaving {
+        animation: none;
+        transition: none;
+    }
+}
+
+/*
  * ---- Hidden-but-accessible native file inputs ----
  * The styled dropzone / picker buttons trigger these programmatically;
  * keeping the inputs in the accessibility tree preserves form semantics.

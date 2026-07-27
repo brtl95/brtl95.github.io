@@ -152,6 +152,8 @@
                     _currency: currencyCol ? String(row[currencyCol] || '').trim() : '',
                     _hidden: false,
                     _hiddenBy: null,
+                    _trimmed: false,
+                    _trimmedBy: null,
                 });
             });
         });

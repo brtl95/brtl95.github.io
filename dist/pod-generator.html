@@ -85,6 +85,25 @@
 }
 
 /*
+ * ---- Deposit rows leaving the active list ----
+ * Duration must stay in sync with config.ROW_FADE_MS (260ms), which gates
+ * the re-render. Gives a visible cue for what was just processed.
+ */
+.row-leaving {
+    opacity: 0;
+    background-color: rgb(251 191 36 / 0.14);
+    transition: opacity 0.26s ease, background-color 0.26s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+    .toast-enter,
+    .toast-leave,
+    .row-leaving {
+        animation: none;
+        transition: none;
+    }
+}
+
+/*
  * ---- Hidden-but-accessible native file inputs ----
  * The styled dropzone / picker buttons trigger these programmatically;
  * keeping the inputs in the accessibility tree preserves form semantics.
@@ -181,14 +200,18 @@
                         <span class="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Agreement Package (PDF)</span>
                         <p class="mb-2 text-xs text-slate-400 dark:text-slate-500">Concatenated UCC1 ACK + redacted agreement + UCC3 (if applicable). Merged in front of every generated POD.</p>
                         <input type="file" id="agreementFile" class="visually-hidden-input" accept=".pdf" tabindex="-1">
-                        <button type="button" id="agreementPickBtn"
-                            class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:border-slate-600 dark:hover:bg-slate-800">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-4 w-4" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94A3 3 0 1119.5 7.372L8.552 18.32m.009-.01l-.01.01m5.699-9.941l-7.81 7.81a1.5 1.5 0 002.112 2.13"/>
-                            </svg>
-                            Choose agreement PDF
-                        </button>
-                        <br>
+                        <div id="agreementDropzone" role="button" tabindex="0" aria-label="Upload the agreement PDF — click to browse or drag and drop"
+                            class="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-slate-300 px-4 py-3.5 transition-colors hover:border-indigo-400 hover:bg-indigo-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700 dark:hover:border-indigo-500 dark:hover:bg-indigo-500/5">
+                            <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-indigo-600/10 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="h-4 w-4" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94A3 3 0 1119.5 7.372L8.552 18.32m.009-.01l-.01.01m5.699-9.941l-7.81 7.81a1.5 1.5 0 002.112 2.13"/>
+                                </svg>
+                            </span>
+                            <span class="min-w-0">
+                                <span class="block text-sm font-semibold text-slate-700 dark:text-slate-200">Drop the agreement PDF here</span>
+                                <span class="block text-xs text-slate-400 dark:text-slate-500">or click to browse · single .pdf file</span>
+                            </span>
+                        </div>
                         <span id="agreementBadge" class="mt-2 inline-flex max-w-full items-center gap-1.5 truncate rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400">No agreement selected — PODs download unmerged</span>
                     </div>
 
@@ -238,7 +261,22 @@
                     </div>
                 </div>
             </header>
+
+            <div class="mb-4 flex flex-wrap items-end gap-3">
+                <div class="min-w-[14rem] flex-1">
+                    <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400" for="tableSearch">Search table <span class="font-normal normal-case tracking-normal text-slate-400 dark:text-slate-500">— audit only, does not affect PODs</span></label>
+                    <input type="search" id="tableSearch" placeholder="Filter by description, date, amount, or file…" autocomplete="off"
+                        class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-100 dark:placeholder:text-slate-500">
+                </div>
+                <div class="w-40">
+                    <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400" for="minAmount">Minimum amount</label>
+                    <input type="number" id="minAmount" min="0" step="1" placeholder="none"
+                        class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm tabular-nums text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-100 dark:placeholder:text-slate-500">
+                </div>
+            </div>
+
             <div id="depositsTableContainer"></div>
+            <p class="mt-2.5 text-xs text-slate-400 dark:text-slate-500">Click any column header to sort. Hover a row and click × to exclude a single deposit from the active list.</p>
         </section>
 
         <!-- ====================== Step 4 · Generate ====================== -->
@@ -254,9 +292,10 @@
             <div class="rounded-xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-950/50">
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
                     <div class="flex-1">
-                        <label class="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400" for="keywordInput">Keyword <span class="font-normal normal-case tracking-normal text-slate-400 dark:text-slate-500">— matched against transaction descriptions</span></label>
+                        <label class="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400" for="keywordInput">Keyword <span class="font-normal normal-case tracking-normal text-slate-400 dark:text-slate-500">— comma-separate to group merchants (square, stripe)</span></label>
                         <input type="text" id="keywordInput" placeholder="e.g., PAYROLL, SQUARE, TRANSFER…" autocomplete="off"
                             class="w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-100 dark:placeholder:text-slate-500">
+                        <div id="keywordPreview" class="mt-2 min-h-[1.25rem]" aria-live="polite"></div>
                     </div>
                     <button type="button" id="generateBtn"
                         class="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition-all hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:ring-offset-slate-950">
@@ -372,6 +411,14 @@
         // ---------------------------------------------------------------
         MESSAGE_TIMEOUT_MS: 5000,
         THEME_STORAGE_KEY: 'pod-theme',
+        /** Row fade-out duration — must match .row-leaving in custom.css. */
+        ROW_FADE_MS: 260,
+        /** Label used as the "keyword" for manually excluded deposits. */
+        MANUAL_EXCLUDE_LABEL: 'manually excluded',
+        /** Trimmed deposits listed in a generated-PDF entry before "+N more". */
+        MAX_TRIMMED_DETAIL_ROWS: 5,
+        /** Magic bytes every real PDF starts with. */
+        PDF_MAGIC: '%PDF-',
     });
 })(window.POD = window.POD || {});
 
@@ -404,20 +451,20 @@
     }
 
     /**
-     * Format any Excel/Plaid date representation as MM/DD/YYYY.
+     * Parse any Excel/Plaid date representation into a JS Date.
      *
      * Handles: Excel serial numbers (via SheetJS), JS Date objects, ISO
      * strings, and US-style date strings. ISO strings ("2026-02-19") are
      * parsed as LOCAL dates — `new Date("2026-02-19")` is UTC midnight and
      * displays as the *previous day* in US timezones (bug in the original).
-     * Unparseable values fall back to their raw string form.
+     * @returns {Date|null} null when the value cannot be parsed.
      */
-    function formatDateUS(value) {
-        if (!value && value !== 0) return '';
+    function parseDateValue(value) {
+        if (!value && value !== 0) return null;
         let date;
         if (typeof value === 'number') {
             const parsed = XLSX.SSF.parse_date_code(value);
-            if (!parsed) return String(value);
+            if (!parsed) return null;
             date = new Date(parsed.y, parsed.m - 1, parsed.d);
         } else if (value instanceof Date) {
             date = value;
@@ -428,10 +475,32 @@
                 ? new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])) // local time, not UTC
                 : new Date(str);
         }
-        if (isNaN(date.getTime())) return String(value);
+        return isNaN(date.getTime()) ? null : date;
+    }
+
+    /**
+     * Format any Excel/Plaid date representation as MM/DD/YYYY.
+     * Unparseable values fall back to their raw string form.
+     */
+    function formatDateUS(value) {
+        if (!value && value !== 0) return '';
+        const date = parseDateValue(value);
+        if (!date) return String(value);
         const mm = String(date.getMonth() + 1).padStart(2, '0');
         const dd = String(date.getDate()).padStart(2, '0');
         return `${mm}/${dd}/${date.getFullYear()}`;
+    }
+
+    /**
+     * Verify a buffer actually begins with the PDF magic bytes.
+     * Catches mis-selected files at pick time instead of failing later,
+     * mid-merge, after a POD has already downloaded.
+     */
+    function looksLikePdf(buffer) {
+        const magic = POD.config.PDF_MAGIC;
+        if (!buffer || buffer.byteLength < magic.length) return false;
+        const head = new Uint8Array(buffer, 0, magic.length);
+        return String.fromCharCode.apply(null, head) === magic;
     }
 
     /** Format a numeric amount as currency for on-screen display. */
@@ -479,11 +548,13 @@
     POD.utils = Object.freeze({
         escapeHtml,
         findColumn,
+        parseDateValue,
         formatDateUS,
         formatCurrency,
         sanitizeForFilename,
         downloadBytes,
         formatFileSize,
+        looksLikePdf,
     });
 })(window.POD = window.POD || {});
 
@@ -493,8 +564,8 @@
  * POD Generator — application state.
  *
  * Single source of truth for parsed data, the hide/processed mechanic, and
- * the table view mode. UI modules read from `POD.state.data`; mutation goes
- * through the functions exposed here.
+ * the table view controls. UI modules read from `POD.state.data`; mutation
+ * goes through the functions exposed here.
  */
 (function (POD) {
     'use strict';
@@ -520,6 +591,12 @@
         processedKeywords: [],
         /** 'filtered' = active working list · 'original' = read-only audit view. */
         viewMode: 'filtered',
+        /** Free-text table filter (audit convenience; does not affect PODs). */
+        tableQuery: '',
+        /** Table sort: column key + direction. */
+        sort: { key: 'amount', dir: 'desc' },
+        /** Deposits below this amount are held out of the active list (0 = off). */
+        minAmount: 0,
     };
 
     /** Clear parsed data and processing history (before a re-parse). */
@@ -528,6 +605,9 @@
         data.deposits = [];
         data.processedKeywords = [];
         data.viewMode = 'filtered';
+        data.tableQuery = '';
+        data.sort = { key: 'amount', dir: 'desc' };
+        data.minAmount = 0;
     }
 
     /** Full reset for a new batch of files. Keeps the agreement (by design). */
@@ -537,52 +617,116 @@
         data.pdfCounter = 1;
     }
 
-    /** Deposits still in the active working list. */
-    const activeDeposits = () => data.deposits.filter((d) => !d._hidden);
+    /** True when a deposit is held out by the minimum-amount threshold. */
+    const belowThreshold = (d) => data.minAmount > 0 && d._Amount_Numeric < data.minAmount;
 
-    /** Deposits hidden by previous POD generations. */
+    /**
+     * Deposits in the active working list: not processed, not manually
+     * excluded, and at or above the amount threshold.
+     */
+    const activeDeposits = () => data.deposits.filter((d) => !d._hidden && !belowThreshold(d));
+
+    /** Deposits removed from the active list by processing or exclusion. */
     const hiddenDeposits = () => data.deposits.filter((d) => d._hidden);
 
-    /** Active deposits whose description contains the keyword (case-insensitive). */
-    function matchActive(keyword) {
-        const needle = String(keyword).toLowerCase();
-        return activeDeposits().filter((d) => d._descLower.includes(needle));
+    /**
+     * Split a keyword input into individual terms. Comma-separated input
+     * ("square, stripe") lets grouped merchants go into one POD.
+     */
+    function parseKeywords(input) {
+        return String(input)
+            .split(',')
+            .map((k) => k.trim())
+            .filter(Boolean);
+    }
+
+    /** True when a deposit's description contains any of the given terms. */
+    const matchesAny = (deposit, terms) =>
+        terms.some((t) => deposit._descLower.includes(t.toLowerCase()));
+
+    /** Active deposits matching any term in the keyword input. */
+    function matchActive(keywordInput) {
+        const terms = parseKeywords(keywordInput);
+        if (terms.length === 0) return [];
+        return activeDeposits().filter((d) => matchesAny(d, terms));
     }
 
     /** Hidden deposits that would have matched — powers "already processed" hints. */
-    function matchHidden(keyword) {
-        const needle = String(keyword).toLowerCase();
-        return hiddenDeposits().filter((d) => d._descLower.includes(needle));
+    function matchHidden(keywordInput) {
+        const terms = parseKeywords(keywordInput);
+        if (terms.length === 0) return [];
+        return hiddenDeposits().filter((d) => matchesAny(d, terms));
+    }
+
+    /** Deposits held out only by the amount threshold that would have matched. */
+    function matchBelowThreshold(keywordInput) {
+        const terms = parseKeywords(keywordInput);
+        if (terms.length === 0) return [];
+        return data.deposits.filter((d) => !d._hidden && belowThreshold(d) && matchesAny(d, terms));
+    }
+
+    /** Sum of a deposit list's amounts. */
+    const sumAmounts = (deposits) => deposits.reduce((sum, d) => sum + d._Amount_Numeric, 0);
+
+    /** Record (or merge) a processed-keyword chip. */
+    function recordKeyword(keyword, count) {
+        const existing = data.processedKeywords.find(
+            (p) => p.keyword.toLowerCase() === keyword.toLowerCase()
+        );
+        if (existing) existing.count += count;
+        else data.processedKeywords.push({ keyword, count });
     }
 
     /**
-     * Mark deposits as processed under a keyword (called only after a POD was
-     * successfully generated). Chip counts merge when a keyword repeats.
+     * Mark deposits as processed under a keyword. Called only after a POD was
+     * successfully generated, and ONLY with the deposits that actually printed
+     * — rows trimmed by the one-page limit stay in the active list so they can
+     * be captured by a follow-up POD (they never appeared in any filing).
      */
     function hideDeposits(deposits, keyword) {
         deposits.forEach((d) => {
             d._hidden = true;
             d._hiddenBy = keyword;
+            d._trimmed = false;
         });
-        const existing = data.processedKeywords.find(
-            (p) => p.keyword.toLowerCase() === keyword.toLowerCase()
-        );
-        if (existing) existing.count += deposits.length;
-        else data.processedKeywords.push({ keyword, count: deposits.length });
+        recordKeyword(keyword, deposits.length);
+    }
+
+    /**
+     * Flag deposits that matched a keyword but were trimmed from the PDF by
+     * the one-page limit. They remain ACTIVE — this only labels them so the
+     * omission is visible in the audit view.
+     */
+    function markTrimmed(deposits, keyword) {
+        deposits.forEach((d) => {
+            d._trimmed = true;
+            d._trimmedBy = keyword;
+        });
+    }
+
+    /** Manually set aside a single deposit without inventing a keyword. */
+    function excludeDeposit(uid) {
+        const deposit = data.deposits.find((d) => d._uid === uid);
+        if (!deposit || deposit._hidden) return null;
+        deposit._hidden = true;
+        deposit._hiddenBy = POD.config.MANUAL_EXCLUDE_LABEL;
+        deposit._trimmed = false;
+        recordKeyword(POD.config.MANUAL_EXCLUDE_LABEL, 1);
+        return deposit;
     }
 
     /**
      * Undo a processed keyword: un-hide everything it hid and remove its chip.
-     * Returns the number of deposits restored.
+     * @returns {string[]} uids of the restored deposits.
      */
     function restoreKeyword(keyword) {
         const needle = String(keyword).toLowerCase();
-        let restored = 0;
+        const restored = [];
         data.deposits.forEach((d) => {
             if (d._hidden && d._hiddenBy && d._hiddenBy.toLowerCase() === needle) {
                 d._hidden = false;
                 d._hiddenBy = null;
-                restored++;
+                restored.push(d._uid);
             }
         });
         data.processedKeywords = data.processedKeywords.filter(
@@ -591,16 +735,76 @@
         return restored;
     }
 
+    /**
+     * The deposit rows to display, honoring view mode, the free-text filter,
+     * and the current sort.
+     *
+     * Filtered view = the active working list (what PODs draw from).
+     * Original view = every parsed deposit, including processed and
+     * below-threshold rows, for read-only auditing.
+     */
+    function visibleDeposits() {
+        let rows = data.viewMode === 'original' ? data.deposits.slice() : activeDeposits();
+
+        const query = data.tableQuery.trim().toLowerCase();
+        if (query) {
+            rows = rows.filter(
+                (d) =>
+                    d._descLower.includes(query) ||
+                    POD.utils.formatDateUS(d._dateRaw).includes(query) ||
+                    String(d._Amount_Numeric).includes(query) ||
+                    d._fileName.toLowerCase().includes(query)
+            );
+        }
+
+        const { key, dir } = data.sort;
+        const factor = dir === 'asc' ? 1 : -1;
+        const compare = {
+            amount: (a, b) => (a._Amount_Numeric - b._Amount_Numeric) * factor,
+            date: (a, b) => {
+                const da = POD.utils.parseDateValue(a._dateRaw);
+                const db = POD.utils.parseDateValue(b._dateRaw);
+                // Undated rows sort last regardless of direction.
+                if (!da && !db) return 0;
+                if (!da) return 1;
+                if (!db) return -1;
+                return (da - db) * factor;
+            },
+            description: (a, b) => a._descLower.localeCompare(b._descLower) * factor,
+            file: (a, b) => a._fileName.localeCompare(b._fileName) * factor,
+        }[key];
+
+        return compare ? rows.sort(compare) : rows;
+    }
+
+    /** Toggle sort direction, or switch to a new column (amount starts desc). */
+    function toggleSort(key) {
+        if (data.sort.key === key) {
+            data.sort.dir = data.sort.dir === 'asc' ? 'desc' : 'asc';
+        } else {
+            data.sort.key = key;
+            data.sort.dir = key === 'description' || key === 'file' ? 'asc' : 'desc';
+        }
+    }
+
     POD.state = Object.freeze({
         data,
         resetData,
         resetAll,
+        belowThreshold,
         activeDeposits,
         hiddenDeposits,
+        parseKeywords,
         matchActive,
         matchHidden,
+        matchBelowThreshold,
+        sumAmounts,
         hideDeposits,
+        markTrimmed,
+        excludeDeposit,
         restoreKeyword,
+        visibleDeposits,
+        toggleSort,
     });
 })(window.POD = window.POD || {});
 
@@ -760,6 +964,8 @@
                     _currency: currencyCol ? String(row[currencyCol] || '').trim() : '',
                     _hidden: false,
                     _hiddenBy: null,
+                    _trimmed: false,
+                    _trimmedBy: null,
                 });
             });
         });
@@ -924,12 +1130,22 @@
      *                          sorted high → low (largest deposits survive
      *                          the one-page trim).
      * @param {Array}  files    POD.state.data.files (asset data per index).
-     * @returns {{ doc, stats: { totalIncluded, totalTrimmed, pages, forcedFiles } }}
+     * @returns {{ doc, stats: { totalIncluded, totalTrimmed, pages, forcedFiles,
+     *          printed: Array, trimmed: Array } }} `printed` holds the deposits
+     *          that actually landed in the PDF and `trimmed` those omitted by
+     *          the one-page limit — the caller hides only the printed ones.
      */
     function buildPodDocument(groups, files) {
         const doc = newDoc();
         let isFirstFile = true;
-        const stats = { totalIncluded: 0, totalTrimmed: 0, pages: 0, forcedFiles: 0 };
+        const stats = {
+            totalIncluded: 0,
+            totalTrimmed: 0,
+            pages: 0,
+            forcedFiles: 0,
+            printed: [],
+            trimmed: [],
+        };
 
         for (const fileIndex of Object.keys(groups)) {
             if (!isFirstFile) doc.addPage();
@@ -960,6 +1176,11 @@
 
             const fit = maxRowsThatFit(assetHead, assetBody, tranHead, allRows);
             renderFileSection(doc, assetHead, assetBody, tranHead, allRows.slice(0, fit.rows));
+
+            // `transactions` and `allRows` share an index, so the row split
+            // maps straight back to the deposit objects.
+            stats.printed.push(...transactions.slice(0, fit.rows));
+            stats.trimmed.push(...transactions.slice(fit.rows));
 
             stats.totalIncluded += fit.rows;
             stats.totalTrimmed += allRows.length - fit.rows;
@@ -1093,8 +1314,10 @@
             .join('');
     }
 
-    function setDropzoneActive(active) {
-        const dz = $('dropzone');
+    /** Highlight a dropzone while a drag hovers over it. */
+    function setDropzoneActive(elementId, active) {
+        const dz = $(elementId);
+        if (!dz) return;
         dz.classList.toggle('border-indigo-500', active);
         dz.classList.toggle('bg-indigo-50/70', active);
         dz.classList.toggle('dark:bg-indigo-500/10', active);
@@ -1201,16 +1424,20 @@
     function renderCounts() {
         const total = state.data.deposits.length;
         const active = state.activeDeposits().length;
-        const processed = total - active;
-        const chip = (label, value, dot) => `
-            <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400">
+        const processed = state.hiddenDeposits().length;
+        const heldBack = total - active - processed; // below the amount threshold
+        const chip = (label, value, dot, title = '') => `
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400"${title ? ` title="${title}"` : ''}>
                 <span class="h-1.5 w-1.5 rounded-full ${dot}"></span>${label}
                 <span class="font-bold text-slate-800 dark:text-slate-100">${value}</span>
             </span>`;
         $('depositCounts').innerHTML =
             chip('Total', total, 'bg-slate-400 dark:bg-slate-500') +
             chip('Active', active, 'bg-emerald-500') +
-            chip('Processed', processed, 'bg-amber-500');
+            chip('Processed', processed, 'bg-amber-500') +
+            (heldBack > 0
+                ? chip('Below min', heldBack, 'bg-slate-300 dark:bg-slate-600', 'Held out by the minimum-amount filter')
+                : '');
     }
 
     /** Sync the segmented Filtered/Original control with state. */
@@ -1224,72 +1451,206 @@
         originalBtn.setAttribute('aria-pressed', String(mode === 'original'));
     }
 
+    /**
+     * Switch view mode. The column set and container chrome differ between
+     * views, so the shell is rebuilt here — scroll resets to the top on
+     * purpose, because the row set changes meaning.
+     */
     function setViewMode(mode) {
         state.data.viewMode = mode;
         updateViewToggle();
-        renderDepositsTable();
+        renderDepositsTable({ rebuildShell: true });
     }
 
-    function renderDepositsTable() {
+    /** Sortable column headers (Status is informational only). */
+    const SORT_COLUMNS = [
+        { key: 'date', label: 'Date', extra: '' },
+        { key: 'amount', label: 'Amount', extra: ' text-right' },
+        { key: 'description', label: 'Original Description', extra: '' },
+        { key: 'file', label: 'Source File', extra: '' },
+    ];
+
+    function headCellsHtml(showStatus) {
+        const { key: sortKey, dir } = state.data.sort;
+        const arrow = (k) =>
+            k === sortKey
+                ? `<span class="ml-1 text-[10px] text-indigo-500 dark:text-indigo-400" aria-hidden="true">${dir === 'asc' ? '▲' : '▼'}</span>`
+                : '<span class="ml-1 text-[10px] opacity-0 transition-opacity group-hover:opacity-40" aria-hidden="true">▼</span>';
+
+        return (
+            SORT_COLUMNS.map(
+                (col) => `
+            <th scope="col" class="${TH_BASE}${col.extra} p-0" aria-sort="${col.key === sortKey ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}">
+                <button type="button" data-sort-key="${col.key}"
+                    class="group flex w-full items-center${col.extra.includes('right') ? ' justify-end' : ''} gap-0.5 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider transition-colors hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 dark:hover:text-slate-200"
+                    title="Sort by ${col.label}">${col.label}${arrow(col.key)}</button>
+            </th>`
+            ).join('') +
+            (showStatus ? `<th scope="col" class="${TH_BASE}">Status</th>` : `<th scope="col" class="${TH_BASE} w-10"><span class="sr-only">Actions</span></th>`)
+        );
+    }
+
+    /** Markup for a single deposit row. */
+    function rowHtml(d, showStatus) {
+        const dimmed = showStatus && d._hidden ? ' opacity-55' : '';
+        const trimmedFlag =
+            d._trimmed && !d._hidden
+                ? `<span class="ml-2 inline-flex shrink-0 items-center rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 align-middle text-[10px] font-semibold text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300" title="Matched &quot;${esc(d._trimmedBy)}&quot; but omitted from that POD by the 1-page limit — still active">Trimmed · ${esc(d._trimmedBy)}</span>`
+                : '';
+
+        const lastCell = showStatus
+            ? `<td class="${TD_BASE} whitespace-nowrap">${
+                  d._hidden
+                      ? `<span class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">Processed · ${esc(d._hiddenBy)}</span>`
+                      : state.belowThreshold(d)
+                        ? '<span class="text-[11px] font-medium text-slate-400 dark:text-slate-500">Below min</span>'
+                        : '<span class="text-[11px] font-medium text-slate-400 dark:text-slate-500">Active</span>'
+              }</td>`
+            : `<td class="${TD_BASE} text-right">
+                   <button type="button" data-exclude-uid="${esc(d._uid)}"
+                       class="grid h-6 w-6 place-items-center rounded-md text-slate-300 opacity-0 transition-all hover:bg-rose-100 hover:text-rose-600 focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 group-hover:opacity-100 dark:text-slate-600 dark:hover:bg-rose-500/20 dark:hover:text-rose-400"
+                       title="Exclude this deposit from the active list" aria-label="Exclude this deposit">×</button>
+               </td>`;
+
+        return `
+            <tr data-uid="${esc(d._uid)}" class="group transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50${dimmed}">
+                <td class="${TD_BASE} whitespace-nowrap font-mono text-xs text-slate-600 dark:text-slate-300">${esc(utils.formatDateUS(d._dateRaw))}</td>
+                <td class="${TD_BASE} whitespace-nowrap text-right font-mono text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">${esc(utils.formatCurrency(d._Amount_Numeric, d._currency))}</td>
+                <td class="${TD_BASE} whitespace-normal break-words text-sm leading-snug text-slate-700 dark:text-slate-200">${esc(d._desc) || '<span class="text-slate-400 dark:text-slate-600">—</span>'}${trimmedFlag}</td>
+                <td class="${TD_BASE} min-w-[11rem] whitespace-normal break-all text-xs leading-snug text-slate-500 dark:text-slate-400">${esc(d._fileName)}</td>
+                ${lastCell}
+            </tr>`;
+    }
+
+    /** Overlay shown in place of rows when a state has nothing to list. */
+    function setTableNotice(html) {
+        $('depositsTableContainer').innerHTML = html;
+    }
+
+    /**
+     * Render the deposits table.
+     *
+     * The scrollable shell is created ONCE and only `<tbody>` is swapped on
+     * subsequent calls, so the user's scroll position survives re-renders.
+     * (The original rewrote the whole container, which destroyed the
+     * scrolling element and snapped the view back to the top on every
+     * generate / restore / filter action.)
+     *
+     * @param {{ rebuildShell?: boolean }} [options]
+     */
+    function renderDepositsTable(options = {}) {
         const container = $('depositsTableContainer');
-        const mode = state.data.viewMode;
-        const rows = mode === 'original' ? state.data.deposits : state.activeDeposits();
+        const showStatus = state.data.viewMode === 'original';
+        const rows = state.visibleDeposits();
 
         if (state.data.deposits.length === 0) {
-            container.innerHTML = '<p class="py-8 text-center text-sm text-slate-400">No deposits found.</p>';
+            setTableNotice('<p class="py-8 text-center text-sm text-slate-400">No deposits found.</p>');
             return;
         }
         if (rows.length === 0) {
-            container.innerHTML = emptyPanel(
-                'All deposits processed',
-                'Every active deposit has been captured in a generated POD. Switch to the Original view to audit the full list, or restore a processed keyword below.'
+            setTableNotice(
+                state.data.tableQuery.trim()
+                    ? emptyPanel(
+                          'No matching rows',
+                          `Nothing in this view matches “${esc(state.data.tableQuery.trim())}”. Clear the search box to see the full list.`
+                      )
+                    : emptyPanel(
+                          'All deposits processed',
+                          'Every active deposit has been captured in a generated POD. Switch to the Original view to audit the full list, or restore a processed keyword below.'
+                      )
             );
             return;
         }
 
-        const showStatus = mode === 'original';
+        const shell = container.querySelector('[data-table-shell]');
+        const bodyHtml = rows.map((d) => rowHtml(d, showStatus)).join('');
+
+        // Reuse the existing shell (preserving scrollTop) whenever the view's
+        // structure is unchanged; otherwise build it fresh.
+        if (shell && !options.rebuildShell) {
+            shell.querySelector('thead tr').innerHTML = headCellsHtml(showStatus);
+            shell.querySelector('tbody').innerHTML = bodyHtml;
+            return;
+        }
+
         const auditBanner = showStatus
             ? `<div class="flex items-center gap-2 rounded-t-xl border-x border-t border-amber-300/60 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-800 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-300">
                    <span aria-hidden="true">⚠</span> Audit view — read-only reference of every detected deposit. POD generation always uses the Filtered (active) list.
                </div>`
             : '';
 
-        const headCells =
-            `<th scope="col" class="${TH_BASE}">Date</th>` +
-            `<th scope="col" class="${TH_BASE} text-right">Amount</th>` +
-            `<th scope="col" class="${TH_BASE}">Original Description</th>` +
-            `<th scope="col" class="${TH_BASE}">Source File</th>` +
-            (showStatus ? `<th scope="col" class="${TH_BASE}">Status</th>` : '');
-
-        const bodyRows = rows
-            .map((d) => {
-                const dimmed = showStatus && d._hidden ? ' opacity-55' : '';
-                const statusCell = !showStatus
-                    ? ''
-                    : `<td class="${TD_BASE} whitespace-nowrap">${
-                          d._hidden
-                              ? `<span class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">Processed · ${esc(d._hiddenBy)}</span>`
-                              : '<span class="text-[11px] font-medium text-slate-400 dark:text-slate-500">Active</span>'
-                      }</td>`;
-                return `
-            <tr class="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50${dimmed}">
-                <td class="${TD_BASE} whitespace-nowrap font-mono text-xs text-slate-600 dark:text-slate-300">${esc(utils.formatDateUS(d._dateRaw))}</td>
-                <td class="${TD_BASE} whitespace-nowrap text-right font-mono text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">${esc(utils.formatCurrency(d._Amount_Numeric, d._currency))}</td>
-                <td class="${TD_BASE} whitespace-normal break-words text-sm leading-snug text-slate-700 dark:text-slate-200">${esc(d._desc) || '<span class="text-slate-400 dark:text-slate-600">—</span>'}</td>
-                <td class="${TD_BASE} min-w-[11rem] whitespace-normal break-all text-xs leading-snug text-slate-500 dark:text-slate-400">${esc(d._fileName)}</td>
-                ${statusCell}
-            </tr>`;
-            })
-            .join('');
-
         container.innerHTML = `
             ${auditBanner}
-            <div class="max-h-[32rem] overflow-auto ${showStatus ? 'rounded-b-xl border-x border-b' : 'rounded-xl border'} border-slate-200 dark:border-slate-800">
+            <div data-table-shell class="max-h-[32rem] overflow-auto ${showStatus ? 'rounded-b-xl border-x border-b' : 'rounded-xl border'} border-slate-200 dark:border-slate-800">
                 <table class="w-full border-collapse text-left">
-                    <thead><tr>${headCells}</tr></thead>
-                    <tbody class="bg-white dark:bg-slate-900/40">${bodyRows}</tbody>
+                    <thead><tr>${headCellsHtml(showStatus)}</tr></thead>
+                    <tbody class="bg-white dark:bg-slate-900/40">${bodyHtml}</tbody>
                 </table>
             </div>`;
+    }
+
+    /**
+     * Fade out specific rows, then re-render in place.
+     *
+     * Keeps the scroll position steady (rows are removed from a live shell,
+     * never a rebuilt one) and gives the user a visible cue for what left the
+     * list instead of a silent jump.
+     */
+    function removeRows(uids, onDone) {
+        const container = $('depositsTableContainer');
+        const shell = container.querySelector('[data-table-shell]');
+        const targets = (uids || [])
+            .map((uid) => shell && shell.querySelector(`tr[data-uid="${uid}"]`))
+            .filter(Boolean);
+
+        if (targets.length === 0) {
+            renderDepositsTable();
+            if (onDone) onDone();
+            return;
+        }
+        targets.forEach((tr) => tr.classList.add('row-leaving'));
+        setTimeout(() => {
+            renderDepositsTable();
+            if (onDone) onDone();
+        }, config.ROW_FADE_MS);
+    }
+
+    /** Live feedback for the keyword box: match count + total value. */
+    function renderKeywordPreview() {
+        const box = $('keywordPreview');
+        const input = $('keywordInput').value.trim();
+        if (!input) {
+            box.innerHTML = '';
+            return;
+        }
+
+        const matches = state.matchActive(input);
+        const already = state.matchHidden(input).length;
+        const belowMin = state.matchBelowThreshold(input).length;
+
+        if (matches.length === 0) {
+            const reason =
+                already > 0
+                    ? `no active matches — ${already} already processed`
+                    : belowMin > 0
+                      ? `no active matches — ${belowMin} held out by the minimum-amount filter`
+                      : 'no deposits match';
+            box.innerHTML = `<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400"><span aria-hidden="true">⚠</span>${esc(reason)}</span>`;
+            return;
+        }
+
+        const total = utils.formatCurrency(state.sumAmounts(matches), matches[0]._currency);
+        const extras = [
+            already > 0 ? `${already} already processed` : '',
+            belowMin > 0 ? `${belowMin} below min` : '',
+        ].filter(Boolean);
+
+        box.innerHTML = `
+            <span class="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                <span class="font-semibold text-emerald-600 dark:text-emerald-400">${matches.length} active match${matches.length === 1 ? '' : 'es'}</span>
+                <span class="font-mono font-semibold tabular-nums text-slate-600 dark:text-slate-300">${esc(total)}</span>
+                ${extras.length ? `<span class="text-slate-400 dark:text-slate-500">· ${esc(extras.join(' · '))}</span>` : ''}
+            </span>`;
     }
 
     // -----------------------------------------------------------------
@@ -1315,19 +1676,49 @@
             .join('');
     }
 
-    function addGeneratedPdfItem({ podFilename, mergedFilename, infoLine }) {
+    /**
+     * Append an entry to the generated-PDF history.
+     * `trimmed` deposits are itemized so an omission from a filing is
+     * auditable after the fact, not just a count.
+     */
+    function addGeneratedPdfItem({ podFilename, mergedFilename, infoLine, totalLine, trimmed }) {
         const list = $('generatedPdfsList');
         const item = document.createElement('div');
         item.className =
             'toast-enter flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/60';
+
+        let trimmedBlock = '';
+        if (trimmed && trimmed.length > 0) {
+            const shown = trimmed.slice(0, config.MAX_TRIMMED_DETAIL_ROWS);
+            const rest = trimmed.length - shown.length;
+            trimmedBlock = `
+            <details class="mt-2 text-xs">
+                <summary class="cursor-pointer font-semibold text-amber-600 hover:underline dark:text-amber-400">${trimmed.length} deposit(s) omitted for the 1-page limit — still active</summary>
+                <ul class="mt-1.5 space-y-1 border-l-2 border-amber-200 pl-3 dark:border-amber-500/30">
+                    ${shown
+                        .map(
+                            (d) => `<li class="text-slate-500 dark:text-slate-400">
+                        <span class="font-mono tabular-nums">${esc(utils.formatDateUS(d._dateRaw))}</span>
+                        <span class="font-mono font-semibold tabular-nums text-slate-600 dark:text-slate-300">${esc(utils.formatCurrency(d._Amount_Numeric, d._currency))}</span>
+                        <span class="break-words">${esc(d._desc.slice(0, 70))}${d._desc.length > 70 ? '…' : ''}</span>
+                    </li>`
+                        )
+                        .join('')}
+                    ${rest > 0 ? `<li class="text-slate-400 dark:text-slate-500">+ ${rest} more</li>` : ''}
+                </ul>
+            </details>`;
+        }
+
         item.innerHTML = `
             <span class="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
                 ${icon(ICONS.check, 'h-4 w-4')}
             </span>
-            <div class="min-w-0">
+            <div class="min-w-0 flex-1">
                 <p class="truncate font-mono text-sm font-semibold text-slate-800 dark:text-slate-100" title="${esc(podFilename)}">${esc(podFilename)}</p>
                 ${mergedFilename ? `<p class="mt-0.5 truncate font-mono text-xs font-medium text-indigo-600 dark:text-indigo-400" title="${esc(mergedFilename)}">+ ${esc(mergedFilename)} <span class="font-sans text-slate-400 dark:text-slate-500">(agreement merged)</span></p>` : ''}
                 <p class="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">${esc(infoLine)}</p>
+                ${totalLine ? `<p class="mt-1 text-xs font-semibold text-slate-600 dark:text-slate-300">${esc(totalLine)}</p>` : ''}
+                ${trimmedBlock}
             </div>`;
         list.prepend(item);
     }
@@ -1349,6 +1740,9 @@
         $('depositCounts').innerHTML = '';
         $('step1Messages').innerHTML = '';
         $('step4Messages').innerHTML = '';
+        $('keywordPreview').innerHTML = '';
+        $('tableSearch').value = '';
+        $('minAmount').value = '';
         updateViewToggle();
     }
 
@@ -1357,8 +1751,9 @@
         renderAccountCards();
         renderCounts();
         updateViewToggle();
-        renderDepositsTable();
+        renderDepositsTable({ rebuildShell: true });
         renderProcessedChips();
+        renderKeywordPreview();
     }
 
     // -----------------------------------------------------------------
@@ -1396,6 +1791,8 @@
         renderAccountCards,
         renderCounts,
         renderDepositsTable,
+        removeRows,
+        renderKeywordPreview,
         renderProcessedChips,
         addGeneratedPdfItem,
         setViewMode,
@@ -1531,13 +1928,14 @@
         const matches = state.matchActive(keyword);
         if (matches.length === 0) {
             const alreadyProcessed = state.matchHidden(keyword).length;
-            ui.showMessage(
-                'step4Messages',
-                alreadyProcessed > 0
-                    ? `No active deposits match "${keyword}" — ${alreadyProcessed} matching deposit(s) were already processed. Restore that keyword chip to regenerate.`
-                    : `No deposits found matching "${keyword}".`,
-                'warning'
-            );
+            const belowMin = state.matchBelowThreshold(keyword).length;
+            let reason = `No deposits found matching "${keyword}".`;
+            if (alreadyProcessed > 0) {
+                reason = `No active deposits match "${keyword}" — ${alreadyProcessed} matching deposit(s) were already processed. Restore that keyword chip to regenerate.`;
+            } else if (belowMin > 0) {
+                reason = `No active deposits match "${keyword}" — ${belowMin} matching deposit(s) are held out by the minimum-amount filter. Lower or clear it to include them.`;
+            }
+            ui.showMessage('step4Messages', reason, 'warning');
             return;
         }
 
@@ -1576,24 +1974,35 @@
                 }
             }
 
-            // HIDE MECHANIC — only after successful generation: matching
-            // deposits leave the active list so the team never re-reviews
-            // processed transactions.
-            state.hideDeposits(matches, keyword);
+            // HIDE MECHANIC — only after successful generation, and only for
+            // deposits that ACTUALLY PRINTED. Rows the one-page limit trimmed
+            // never appeared in a filing, so they stay active (flagged
+            // "Trimmed" in the audit view) and can go in a follow-up POD.
+            state.hideDeposits(stats.printed, keyword);
+            state.markTrimmed(stats.trimmed, keyword);
             state.data.pdfCounter++;
             input.value = '';
 
+            const printedTotal = utils.formatCurrency(
+                state.sumAmounts(stats.printed),
+                stats.printed.length > 0 ? stats.printed[0]._currency : ''
+            );
+
             ui.renderCounts();
-            ui.renderDepositsTable();
             ui.renderProcessedChips();
+            ui.renderKeywordPreview();
             ui.addGeneratedPdfItem({
                 podFilename,
                 mergedFilename: mergedDownloaded ? mergedFilename : null,
                 infoLine:
                     `${stats.totalIncluded} of ${matches.length} matching deposit(s) included (largest first) ` +
-                    `across ${fileCount} file(s) • Keyword: "${keyword}"` +
-                    (stats.totalTrimmed > 0 ? ` • ${stats.totalTrimmed} lower-value row(s) omitted for the 1-page limit` : ''),
+                    `across ${fileCount} file(s) • Keyword: "${keyword}"`,
+                totalLine: `Total deposits shown in this POD: ${printedTotal}`,
+                trimmed: stats.trimmed,
             });
+
+            // Animate only the printed rows out, preserving scroll position.
+            ui.removeRows(stats.printed.map((d) => d._uid));
 
             if (stats.forcedFiles > 0) {
                 ui.showMessage(
@@ -1605,7 +2014,10 @@
             ui.showMessage(
                 'step4Messages',
                 `Generated ${podFilename}${mergedDownloaded ? ` + ${mergedFilename}` : ''}. ` +
-                    `${matches.length} matching deposit(s) are now hidden from the active list.`,
+                    `${stats.printed.length} printed deposit(s) hidden from the active list` +
+                    (stats.totalTrimmed > 0
+                        ? `; ${stats.totalTrimmed} trimmed row(s) kept active for a follow-up POD.`
+                        : '.'),
                 'success'
             );
         } catch (error) {
@@ -1618,60 +2030,149 @@
     // -----------------------------------------------------------------
     // Event wiring
     // -----------------------------------------------------------------
-    function initDropzone() {
-        const dropzone = $('dropzone');
-        const input = $('excelFile');
+    /**
+     * Wire a styled element as a dropzone for a hidden file input.
+     *
+     * Shared by the Excel and agreement zones so both behave identically:
+     * click / Enter / Space to browse, highlight while dragging, and
+     * extension filtering with a clear warning on rejects.
+     *
+     * `dragenter`/`dragleave` fire when moving between child elements, so a
+     * depth counter keeps the highlight from flickering.
+     *
+     * @param {Object}   opts
+     * @param {string}   opts.zoneId       styled dropzone element id
+     * @param {string}   opts.inputId      hidden <input type=file> id
+     * @param {string[]} opts.extensions   accepted lowercase extensions
+     * @param {boolean}  opts.multiple     accept more than one file
+     * @param {string}   opts.messageId    container for warnings
+     * @param {string}   opts.rejectText   warning when nothing matches
+     * @param {Function} opts.onFiles      called with the accepted FileList
+     */
+    function initDropzone(opts) {
+        const zone = $(opts.zoneId);
+        const input = $(opts.inputId);
+        let depth = 0;
 
-        dropzone.addEventListener('click', () => input.click());
-        dropzone.addEventListener('keydown', (e) => {
+        const setActive = (active) => ui.setDropzoneActive(opts.zoneId, active);
+
+        zone.addEventListener('click', () => input.click());
+        zone.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
                 input.click();
             }
         });
-        ['dragenter', 'dragover'].forEach((evt) =>
-            dropzone.addEventListener(evt, (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                ui.setDropzoneActive(true);
-            })
-        );
-        ['dragleave', 'drop'].forEach((evt) =>
-            dropzone.addEventListener(evt, (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                ui.setDropzoneActive(false);
-            })
-        );
-        dropzone.addEventListener('drop', (e) => {
+
+        zone.addEventListener('dragenter', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            depth++;
+            setActive(true);
+        });
+        zone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+            setActive(true);
+        });
+        zone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            depth = Math.max(0, depth - 1);
+            if (depth === 0) setActive(false);
+        });
+
+        zone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            depth = 0;
+            setActive(false);
+
             const dropped = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
             if (dropped.length === 0) return;
-            const excelFiles = dropped.filter((f) =>
-                config.EXCEL_EXTENSIONS.some((ext) => f.name.toLowerCase().endsWith(ext))
+
+            const accepted = dropped.filter((f) =>
+                opts.extensions.some((ext) => f.name.toLowerCase().endsWith(ext))
             );
-            if (excelFiles.length === 0) {
-                ui.showMessage('step1Messages', 'Only .xlsx / .xls files are accepted.', 'warning');
+            if (accepted.length === 0) {
+                ui.showMessage(opts.messageId, opts.rejectText, 'warning');
                 return;
             }
-            if (excelFiles.length < dropped.length) {
-                ui.showMessage('step1Messages', `${dropped.length - excelFiles.length} non-Excel file(s) were ignored.`, 'warning');
+            if (accepted.length < dropped.length) {
+                ui.showMessage(
+                    opts.messageId,
+                    `${dropped.length - accepted.length} unsupported file(s) were ignored.`,
+                    'warning'
+                );
             }
+
+            const keep = opts.multiple ? accepted : accepted.slice(0, 1);
+            if (!opts.multiple && accepted.length > 1) {
+                ui.showMessage(opts.messageId, `Only one file is used here — kept "${keep[0].name}".`, 'info');
+            }
+
+            // Route through the input's files so dropped and browsed files
+            // follow the exact same downstream code path.
             const dt = new DataTransfer();
-            excelFiles.forEach((f) => dt.items.add(f));
+            keep.forEach((f) => dt.items.add(f));
             input.files = dt.files;
-            handleFilesSelected();
+            opts.onFiles(input.files);
         });
     }
 
-    async function handleAgreementChange(e) {
-        const file = e.target.files[0];
+    /**
+     * Swallow file drops that land outside a dropzone.
+     *
+     * Without this the browser navigates away to the dropped file, which
+     * silently destroys the session — parsed deposits, processed keywords and
+     * the generated-PDF history all vanish with no warning.
+     */
+    function initWindowDragGuard() {
+        const insideZone = (target) =>
+            target && target.closest && target.closest('#dropzone, #agreementDropzone');
+
+        window.addEventListener('dragover', (e) => {
+            if (insideZone(e.target)) return;
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+        });
+        window.addEventListener('drop', (e) => {
+            if (insideZone(e.target)) return;
+            e.preventDefault();
+            const hasFiles = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0;
+            if (hasFiles) {
+                ui.showMessage(
+                    'step1Messages',
+                    'Drop files onto one of the upload areas — the Plaid report zone or the agreement zone.',
+                    'info'
+                );
+            }
+        });
+    }
+
+    /** Read, validate, and store the agreement PDF. */
+    async function loadAgreementFile(file) {
         if (!file) {
             state.data.agreement = { bytes: null, name: '' };
             ui.updateAgreementBadge('empty');
             return;
         }
         try {
-            state.data.agreement = { bytes: await file.arrayBuffer(), name: file.name };
+            const bytes = await file.arrayBuffer();
+            // Verify the magic bytes now rather than failing later, mid-merge,
+            // after a POD has already downloaded.
+            if (!utils.looksLikePdf(bytes)) {
+                state.data.agreement = { bytes: null, name: '' };
+                ui.updateAgreementBadge('error');
+                ui.showMessage(
+                    'step1Messages',
+                    `"${file.name}" is not a readable PDF — it was not loaded.`,
+                    'error'
+                );
+                return;
+            }
+            state.data.agreement = { bytes, name: file.name };
             ui.updateAgreementBadge('loaded', file.name);
         } catch (_) {
             state.data.agreement = { bytes: null, name: '' };
@@ -1683,22 +2184,82 @@
         ui.initTheme();
         $('themeToggle').addEventListener('click', ui.toggleTheme);
 
-        initDropzone();
+        // --- Step 1: file inputs ---
+        initDropzone({
+            zoneId: 'dropzone',
+            inputId: 'excelFile',
+            extensions: config.EXCEL_EXTENSIONS,
+            multiple: true,
+            messageId: 'step1Messages',
+            rejectText: 'Only .xlsx / .xls files are accepted here.',
+            onFiles: handleFilesSelected,
+        });
+        initDropzone({
+            zoneId: 'agreementDropzone',
+            inputId: 'agreementFile',
+            extensions: ['.pdf'],
+            multiple: false,
+            messageId: 'step1Messages',
+            rejectText: 'The agreement must be a .pdf file.',
+            onFiles: (files) => loadAgreementFile(files[0]),
+        });
+        initWindowDragGuard();
+
         $('excelFile').addEventListener('change', handleFilesSelected);
-        $('agreementFile').addEventListener('change', handleAgreementChange);
-        $('agreementPickBtn').addEventListener('click', () => $('agreementFile').click());
+        $('agreementFile').addEventListener('change', (e) => loadAgreementFile(e.target.files[0]));
         $('processBtn').addEventListener('click', processExcel);
 
+        // --- Step 3: table controls ---
+        $('viewFilteredBtn').addEventListener('click', () => ui.setViewMode('filtered'));
+        $('viewOriginalBtn').addEventListener('click', () => ui.setViewMode('original'));
+
+        $('tableSearch').addEventListener('input', (e) => {
+            state.data.tableQuery = e.target.value;
+            ui.renderDepositsTable();
+        });
+        $('minAmount').addEventListener('input', (e) => {
+            const value = parseFloat(e.target.value);
+            state.data.minAmount = isNaN(value) || value < 0 ? 0 : value;
+            ui.renderCounts();
+            ui.renderDepositsTable();
+            ui.renderKeywordPreview();
+        });
+
+        // Sort headers and per-row exclude buttons are re-rendered on every
+        // table update — delegate from the stable container.
+        $('depositsTableContainer').addEventListener('click', (e) => {
+            const sortBtn = e.target.closest('[data-sort-key]');
+            if (sortBtn) {
+                state.toggleSort(sortBtn.getAttribute('data-sort-key'));
+                ui.renderDepositsTable();
+                return;
+            }
+            const excludeBtn = e.target.closest('[data-exclude-uid]');
+            if (excludeBtn) {
+                const uid = excludeBtn.getAttribute('data-exclude-uid');
+                const deposit = state.excludeDeposit(uid);
+                if (!deposit) return;
+                ui.renderCounts();
+                ui.renderProcessedChips();
+                ui.renderKeywordPreview();
+                ui.removeRows([uid]);
+                ui.showMessage(
+                    'step4Messages',
+                    `Excluded one deposit (${utils.formatCurrency(deposit._Amount_Numeric, deposit._currency)}). Restore it via the "${config.MANUAL_EXCLUDE_LABEL}" chip.`,
+                    'info'
+                );
+            }
+        });
+
+        // --- Step 4: generation ---
         $('generateBtn').addEventListener('click', generatePOD);
+        $('keywordInput').addEventListener('input', ui.renderKeywordPreview);
         $('keywordInput').addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
                 generatePOD();
             }
         });
-
-        $('viewFilteredBtn').addEventListener('click', () => ui.setViewMode('filtered'));
-        $('viewOriginalBtn').addEventListener('click', () => ui.setViewMode('original'));
 
         // Restore buttons are re-rendered with the chips — delegate once.
         $('processedChips').addEventListener('click', (e) => {
@@ -1709,7 +2270,8 @@
             ui.renderCounts();
             ui.renderDepositsTable();
             ui.renderProcessedChips();
-            ui.showMessage('step4Messages', `Restored ${restored} deposit(s) from "${keyword}" to the active list.`, 'info');
+            ui.renderKeywordPreview();
+            ui.showMessage('step4Messages', `Restored ${restored.length} deposit(s) from "${keyword}" to the active list.`, 'info');
         });
     }
 
