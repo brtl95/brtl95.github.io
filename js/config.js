@@ -14,12 +14,23 @@
         // ---------------------------------------------------------------
         /** Sheet holding institution / account-holder metadata. */
         ASSET_SUMMARY_SHEET: 'Asset Summary',
-        /** Strings that must all appear in the Asset Summary header row. */
+        /** Cells that must all appear in the Asset Summary header row. */
         ASSET_HEADER_CRITERIA: ['Account Mask', 'Account Name'],
-        /** Strings that must all appear in a transaction sheet header row. */
+        /** Cells that must all appear in a transaction sheet header row. */
         TRANSACTION_HEADER_CRITERIA: ['Date', 'Amount'],
         /** Transaction sheets are named like "(1) 7358 tran" — capture the mask. */
         TRAN_SHEET_PATTERN: /^\((\d+)\)\s+(.+?)\s+tran$/i,
+        /** Looser match, used only to warn about sheets the pattern misses. */
+        TRAN_SHEET_HINT: /tran/i,
+        /** Balance sheets, which are expected and never reported as skipped. */
+        BALANCE_SHEET_HINT: /\bbal\s*$/i,
+        /** Text that stands for "no transaction ID" (includes error cells). */
+        BLANK_ID_PATTERN: /^(?:#.*|n\/?a|null|none|undefined|-+)?$/i,
+        /** Days between Excel's 1900 and 1904 date systems. */
+        DATE_1904_OFFSET: 1462,
+        /** Plaid masks are 4 digits; numeric cells lose their leading zeros. */
+        ACCOUNT_MASK_LENGTH: 4,
+        TRANSACTION_ID_COL: 'Transaction id',
 
         /**
          * Columns required from the Asset Summary sheet. Also defines the
@@ -28,8 +39,14 @@
          */
         REQUIRED_ASSET_COLS: ['Institution Name', 'Account Mask', 'Account Name', 'Names', 'Addresses', 'Emails'],
 
-        /** Columns printed in the POD transaction table (when present). */
-        REQUIRED_POD_COLS: ['Date', 'Amount', 'ISO currency code', 'Name', 'Original description', 'Transaction id'],
+        /**
+         * Columns printed in the POD transaction table (when present).
+         * 'Account Mask' comes from the sheet name, not from a column.
+         */
+        REQUIRED_POD_COLS: ['Date', 'Account Mask', 'Amount', 'ISO currency code', 'Name', 'Original description', 'Transaction id'],
+
+        /** POD columns whose values must stay on one line. */
+        UNBROKEN_POD_COLS: ['Date', 'Account Mask', 'Amount'],
 
         /**
          * The column keyword search matches against and the one shown in the

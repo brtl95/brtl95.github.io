@@ -1,0 +1,30 @@
+name: Test
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # Rebuilding must change nothing: proves js/vendor, the CSS and dist/
+      # match their pinned sources.
+      - run: npm run build
+      - name: Check generated files are committed and up to date
+        run: |
+          git status --porcelain
+          test -z "$(git status --porcelain)"
+      - run: npm test
+      - run: npm audit --audit-level=high

@@ -1,0 +1,6 @@
+node_modules/
+
+# Real bank reports and generated filings must never be committed (public repo).
+*.xlsx
+*.xls
+*.pdf
