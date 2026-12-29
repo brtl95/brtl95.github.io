@@ -16,6 +16,8 @@
          * Rows carry parser-added metadata (`_uid`, `_desc`, `_hidden`, …).
          */
         deposits: [],
+        /** Everything the parser skipped or could not read, as sentences. */
+        warnings: [],
         /** Client identifier used for PDF naming. */
         clientName: '',
         /**
@@ -37,20 +39,24 @@
         minAmount: 0,
     };
 
-    /** Clear parsed data and processing history (before a re-parse). */
+    /**
+     * Clear parsed data and processing history (before a re-parse). The search
+     * and minimum-amount filters stay, because their boxes still show them.
+     */
     function resetData() {
         data.files = [];
         data.deposits = [];
         data.processedKeywords = [];
+        data.warnings = [];
         data.viewMode = 'filtered';
-        data.tableQuery = '';
         data.sort = { key: 'amount', dir: 'desc' };
-        data.minAmount = 0;
     }
 
     /** Full reset for a new batch of files. Keeps the agreement (by design). */
     function resetAll() {
         resetData();
+        data.tableQuery = '';
+        data.minAmount = 0;
         data.clientName = '';
         data.pdfCounter = 1;
     }
@@ -63,6 +69,9 @@
      * excluded, and at or above the amount threshold.
      */
     const activeDeposits = () => data.deposits.filter((d) => !d._hidden && !belowThreshold(d));
+
+    /** True when the user set a deposit aside by hand, without a POD. */
+    const isExcluded = (d) => d._hidden && d._hiddenBy === POD.config.MANUAL_EXCLUDE_LABEL;
 
     /** Deposits removed from the active list by processing or exclusion. */
     const hiddenDeposits = () => data.deposits.filter((d) => d._hidden);
@@ -89,22 +98,26 @@
         return activeDeposits().filter((d) => matchesAny(d, terms));
     }
 
-    /** Hidden deposits that would have matched — powers "already processed" hints. */
-    function matchHidden(keywordInput) {
+    /** How many matching deposits are not active, by reason. */
+    function countInactive(keywordInput) {
         const terms = parseKeywords(keywordInput);
-        if (terms.length === 0) return [];
-        return hiddenDeposits().filter((d) => matchesAny(d, terms));
+        const matches = terms.length === 0 ? [] : data.deposits.filter((d) => matchesAny(d, terms));
+        return {
+            processed: matches.filter((d) => d._hidden && !isExcluded(d)).length,
+            excluded: matches.filter(isExcluded).length,
+            belowMin: matches.filter((d) => !d._hidden && belowThreshold(d)).length,
+        };
     }
 
-    /** Deposits held out only by the amount threshold that would have matched. */
-    function matchBelowThreshold(keywordInput) {
-        const terms = parseKeywords(keywordInput);
-        if (terms.length === 0) return [];
-        return data.deposits.filter((d) => !d._hidden && belowThreshold(d) && matchesAny(d, terms));
+    /** Total of a deposit list, e.g. "$100.00 + CA$20.00" for two currencies. */
+    function formatTotal(deposits) {
+        const totals = new Map();
+        deposits.forEach((d) => {
+            const currency = (d._currency || 'USD').toUpperCase();
+            totals.set(currency, (totals.get(currency) || 0) + d._Amount_Numeric);
+        });
+        return [...totals].map(([currency, sum]) => POD.utils.formatCurrency(sum, currency)).join(' + ');
     }
-
-    /** Sum of a deposit list's amounts. */
-    const sumAmounts = (deposits) => deposits.reduce((sum, d) => sum + d._Amount_Numeric, 0);
 
     /** Record (or merge) a processed-keyword chip. */
     function recordKeyword(keyword, count) {
@@ -166,6 +179,10 @@
                 d._hiddenBy = null;
                 restored.push(d._uid);
             }
+            if (d._trimmed && d._trimmedBy.toLowerCase() === needle) {
+                d._trimmed = false;
+                d._trimmedBy = null;
+            }
         });
         data.processedKeywords = data.processedKeywords.filter(
             (p) => p.keyword.toLowerCase() !== needle
@@ -191,6 +208,7 @@
                     d._descLower.includes(query) ||
                     POD.utils.formatDateUS(d._dateRaw).includes(query) ||
                     String(d._Amount_Numeric).includes(query) ||
+                    POD.utils.formatCurrency(d._Amount_Numeric, d._currency).toLowerCase().includes(query) ||
                     d._fileName.toLowerCase().includes(query)
             );
         }
@@ -234,9 +252,9 @@
         hiddenDeposits,
         parseKeywords,
         matchActive,
-        matchHidden,
-        matchBelowThreshold,
-        sumAmounts,
+        countInactive,
+        isExcluded,
+        formatTotal,
         hideDeposits,
         markTrimmed,
         excludeDeposit,

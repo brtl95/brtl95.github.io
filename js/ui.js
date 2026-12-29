@@ -104,18 +104,20 @@
         dz.classList.toggle('dark:bg-indigo-500/10', active);
     }
 
-    /** @param {'empty'|'loaded'|'error'} status */
+    /** @param {'empty'|'checking'|'loaded'|'error'} status */
     function updateAgreementBadge(status, name) {
         const badge = $('agreementBadge');
         const styles = {
             empty: 'border-slate-200 bg-slate-100 text-slate-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400',
+            checking: 'border-slate-200 bg-slate-100 text-slate-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400',
             loaded: 'border-emerald-300/70 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300',
             error: 'border-amber-300/70 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300',
         };
         badge.className = `mt-2 inline-flex max-w-full items-center gap-1.5 truncate rounded-full border px-3 py-1 text-xs font-semibold ${styles[status]}`;
         badge.textContent =
             status === 'loaded' ? `✔ ${name} — will be merged with each POD`
-            : status === 'error' ? '⚠ Could not read the agreement file'
+            : status === 'checking' ? `Checking ${name}…`
+            : status === 'error' ? '⚠ Agreement not loaded — PODs download unmerged'
             : 'No agreement selected — PODs download unmerged';
         badge.title = status === 'loaded' ? name : '';
     }
@@ -137,6 +139,16 @@
             <dt class="w-16 shrink-0 pt-px text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">${label}</dt>
             <dd class="min-w-0 flex-1 break-words text-slate-700 dark:text-slate-200">${value ? esc(value) : '<span class="text-slate-400 dark:text-slate-600">—</span>'}</dd>
         </div>`;
+    }
+
+    /** What the parser skipped. Stays on screen until the next load. */
+    function renderParseWarnings() {
+        const list = state.data.warnings;
+        const box = $('parseWarnings');
+        box.classList.toggle('hidden', list.length === 0);
+        box.innerHTML = list.length === 0 ? '' : `
+            <p class="font-semibold">Check these before generating PODs</p>
+            <ul class="mt-1.5 list-disc space-y-1 pl-5">${list.map((w) => `<li class="break-words">${esc(w)}</li>`).join('')}</ul>`;
     }
 
     function renderAccountCards() {
@@ -205,8 +217,9 @@
     function renderCounts() {
         const total = state.data.deposits.length;
         const active = state.activeDeposits().length;
-        const processed = state.hiddenDeposits().length;
-        const heldBack = total - active - processed; // below the amount threshold
+        const excluded = state.data.deposits.filter(state.isExcluded).length;
+        const processed = state.hiddenDeposits().length - excluded;
+        const heldBack = total - active - processed - excluded; // below the amount threshold
         const chip = (label, value, dot, title = '') => `
             <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400"${title ? ` title="${title}"` : ''}>
                 <span class="h-1.5 w-1.5 rounded-full ${dot}"></span>${label}
@@ -216,6 +229,7 @@
             chip('Total', total, 'bg-slate-400 dark:bg-slate-500') +
             chip('Active', active, 'bg-emerald-500') +
             chip('Processed', processed, 'bg-amber-500') +
+            (excluded > 0 ? chip('Excluded', excluded, 'bg-rose-400', 'Set aside by hand — not in any POD') : '') +
             (heldBack > 0
                 ? chip('Below min', heldBack, 'bg-slate-300 dark:bg-slate-600', 'Held out by the minimum-amount filter')
                 : '');
@@ -282,7 +296,7 @@
         const lastCell = showStatus
             ? `<td class="${TD_BASE} whitespace-nowrap">${
                   d._hidden
-                      ? `<span class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">Processed · ${esc(d._hiddenBy)}</span>`
+                      ? `<span class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">${state.isExcluded(d) ? 'Excluded by hand' : `Processed · ${esc(d._hiddenBy)}`}</span>`
                       : state.belowThreshold(d)
                         ? '<span class="text-[11px] font-medium text-slate-400 dark:text-slate-500">Below min</span>'
                         : '<span class="text-[11px] font-medium text-slate-400 dark:text-slate-500">Active</span>'
@@ -329,15 +343,23 @@
             return;
         }
         if (rows.length === 0) {
+            const belowMin = state.data.deposits.some((d) => !d._hidden && state.belowThreshold(d));
             setTableNotice(
                 state.data.tableQuery.trim()
                     ? emptyPanel(
                           'No matching rows',
                           `Nothing in this view matches “${esc(state.data.tableQuery.trim())}”. Clear the search box to see the full list.`
                       )
-                    : emptyPanel(
-                          'All deposits processed',
-                          'Every active deposit has been captured in a generated POD. Switch to the Original view to audit the full list, or restore a processed keyword below.'
+                    : belowMin
+                      ? emptyPanel(
+                          'No deposits above the minimum amount',
+                          'The remaining deposits are held out by the minimum amount. Lower or clear it to see them.'
+                      )
+                      : emptyPanel(
+                          state.data.deposits.some(state.isExcluded) ? 'No active deposits left' : 'All deposits processed',
+                          state.data.deposits.some(state.isExcluded)
+                              ? 'Some deposits were excluded by hand and are not in any POD. Switch to the Original view to see which, or restore them below.'
+                              : 'Every active deposit has been captured in a generated POD. Switch to the Original view to audit the full list, or restore a processed keyword below.'
                       )
             );
             return;
@@ -406,26 +428,20 @@
         }
 
         const matches = state.matchActive(input);
-        const already = state.matchHidden(input).length;
-        const belowMin = state.matchBelowThreshold(input).length;
+        const inactive = state.countInactive(input);
+        const extras = [
+            inactive.processed > 0 ? `${inactive.processed} already processed` : '',
+            inactive.excluded > 0 ? `${inactive.excluded} manually excluded` : '',
+            inactive.belowMin > 0 ? `${inactive.belowMin} below the minimum amount` : '',
+        ].filter(Boolean);
 
         if (matches.length === 0) {
-            const reason =
-                already > 0
-                    ? `no active matches — ${already} already processed`
-                    : belowMin > 0
-                      ? `no active matches — ${belowMin} held out by the minimum-amount filter`
-                      : 'no deposits match';
+            const reason = extras.length > 0 ? `no active matches — ${extras.join(', ')}` : 'no deposits match';
             box.innerHTML = `<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400"><span aria-hidden="true">⚠</span>${esc(reason)}</span>`;
             return;
         }
 
-        const total = utils.formatCurrency(state.sumAmounts(matches), matches[0]._currency);
-        const extras = [
-            already > 0 ? `${already} already processed` : '',
-            belowMin > 0 ? `${belowMin} below min` : '',
-        ].filter(Boolean);
-
+        const total = state.formatTotal(matches);
         box.innerHTML = `
             <span class="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                 <span class="font-semibold text-emerald-600 dark:text-emerald-400">${matches.length} active match${matches.length === 1 ? '' : 'es'}</span>
@@ -462,7 +478,7 @@
      * `trimmed` deposits are itemized so an omission from a filing is
      * auditable after the fact, not just a count.
      */
-    function addGeneratedPdfItem({ podFilename, mergedFilename, infoLine, totalLine, trimmed }) {
+    function addGeneratedPdfItem({ podFilename, mergedFilename, agreementName, infoLine, totalLine, trimmed, cautions = [] }) {
         const list = $('generatedPdfsList');
         const item = document.createElement('div');
         item.className =
@@ -496,9 +512,10 @@
             </span>
             <div class="min-w-0 flex-1">
                 <p class="truncate font-mono text-sm font-semibold text-slate-800 dark:text-slate-100" title="${esc(podFilename)}">${esc(podFilename)}</p>
-                ${mergedFilename ? `<p class="mt-0.5 truncate font-mono text-xs font-medium text-indigo-600 dark:text-indigo-400" title="${esc(mergedFilename)}">+ ${esc(mergedFilename)} <span class="font-sans text-slate-400 dark:text-slate-500">(agreement merged)</span></p>` : ''}
+                ${mergedFilename ? `<p class="mt-0.5 truncate font-mono text-xs font-medium text-indigo-600 dark:text-indigo-400" title="${esc(mergedFilename)}">+ ${esc(mergedFilename)} <span class="font-sans text-slate-400 dark:text-slate-500">(merged with ${esc(agreementName)})</span></p>` : ''}
                 <p class="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">${esc(infoLine)}</p>
                 ${totalLine ? `<p class="mt-1 text-xs font-semibold text-slate-600 dark:text-slate-300">${esc(totalLine)}</p>` : ''}
+                ${cautions.map((c) => `<p class="mt-1 text-xs font-semibold text-amber-600 dark:text-amber-400">⚠ ${esc(c)}</p>`).join('')}
                 ${trimmedBlock}
             </div>`;
         list.prepend(item);
@@ -511,9 +528,14 @@
         ['step2', 'step3', 'step4'].forEach((id) => $(id).classList.remove('hidden'));
     }
 
-    function resetUiForNewFiles() {
+    function hideResults() {
         ['step2', 'step3', 'step4'].forEach((id) => $(id).classList.add('hidden'));
+    }
+
+    function resetUiForNewFiles() {
+        hideResults();
         $('accountCardsGrid').innerHTML = '';
+        renderParseWarnings();
         $('depositsTableContainer').innerHTML = '';
         $('generatedPdfsList').innerHTML = '';
         $('processedChips').innerHTML = '';
@@ -529,6 +551,7 @@
 
     /** Re-render every data-driven view after a successful parse. */
     function refreshDataViews() {
+        renderParseWarnings();
         renderAccountCards();
         renderCounts();
         updateViewToggle();
@@ -569,6 +592,7 @@
         setDropzoneActive,
         updateAgreementBadge,
         setProcessing,
+        renderParseWarnings,
         renderAccountCards,
         renderCounts,
         renderDepositsTable,
@@ -579,6 +603,7 @@
         setViewMode,
         updateViewToggle,
         revealResults,
+        hideResults,
         resetUiForNewFiles,
         refreshDataViews,
         initTheme,
